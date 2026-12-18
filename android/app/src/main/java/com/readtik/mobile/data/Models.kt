@@ -71,6 +71,16 @@ data class SubscriptionInfo(
     val expiresAt: String? = null,
 )
 
+@Serializable
+data class StoredSound(
+    val id: String = "",
+    val user_email: String = "",
+    val nombre: String = "",
+    val audio_url: String = "",
+    val file_size: Long? = null,
+    val created_at: String? = null,
+)
+
 data class LiveEvent(
     val type: String,
     val id: String = "",
@@ -137,7 +147,7 @@ object Catalog {
         SoundOption("applause", "Aplausos / Ovación", "Multitud celebrando"),
         SoundOption("chime", "Chime Melódico", "Brillo campana"),
         SoundOption("none", "Silencio", "Sin sonido para este evento"),
-        SoundOption("custom", "Audio personalizado", "URL MP3/WAV"),
+        SoundOption("custom", "Mi audio subido", "Sube un MP3 en Tus audios"),
     )
 
     val popularGifts = listOf(

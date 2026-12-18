@@ -238,7 +238,7 @@ export default function SettingsModal({
 
   // Estados para Mi Almacenamiento de Audios
   const [userSounds, setUserSounds] = useState<StoredSound[]>([]);
-  const [isSoundsLibraryOpen, setIsSoundsLibraryOpen] = useState<boolean>(false);
+  const [isSoundsLibraryOpen, setIsSoundsLibraryOpen] = useState<boolean>(true);
   const [isLoadingSounds, setIsLoadingSounds] = useState<boolean>(false);
   const [isUploadingSound, setIsUploadingSound] = useState<boolean>(false);
   const [soundUploadStatus, setSoundUploadStatus] = useState<string>('');
@@ -551,11 +551,12 @@ export default function SettingsModal({
     isGiftSound: boolean = false
   ) => {
     const isCustom = soundKey === 'custom';
-    const effectiveSoundKey = isGiftSound && !isPro ? 'coin' : soundKey;
     const selectValue =
-      isCustom && customUrl && (!isGiftSound || isPro)
+      isCustom && customUrl && isPro
         ? `supabase:${customUrl}`
-        : effectiveSoundKey;
+        : isCustom
+        ? 'need_upload'
+        : soundKey;
 
     return (
       <div className="bg-[#111218] p-3 rounded-xl border border-[#292A36] space-y-2.5 animate-fadeIn">
@@ -567,15 +568,10 @@ export default function SettingsModal({
                 Personalizado
               </span>
             )}
-            {isGiftSound && !isPro && (
-              <button
-                type="button"
-                onClick={handleOpenPro}
-                className="text-[11px] text-[#B9FF66] hover:underline font-semibold flex items-center gap-1 transition shrink-0"
-              >
-                <Lock className="w-3 h-3" />
-                Desbloquear con PRO
-              </button>
+            {isCustom && !customUrl && (
+              <span className="text-[10px] text-amber-300 font-medium">
+                Sube un audio para usarlo
+              </span>
             )}
           </label>
           <div className="flex items-center gap-2 shrink-0">
@@ -583,8 +579,8 @@ export default function SettingsModal({
               type="button"
               onClick={() =>
                 testSound(
-                  effectiveSoundKey,
-                  isGiftSound && !isPro ? undefined : customUrl
+                  isCustom && !(isPro && customUrl) ? 'coin' : soundKey,
+                  isPro ? customUrl : undefined
                 )
               }
               className="flex items-center gap-1 text-[11px] hover:underline shrink-0 font-medium"
@@ -610,59 +606,41 @@ export default function SettingsModal({
           onChange={(e) => {
             const val = e.target.value;
 
-            // Bloqueo para regalos si no es usuario PRO (solo se permite 'coin')
-            if (isGiftSound && !isPro && val !== 'coin') {
-              setAlertModalConfig({
-                isOpen: true,
-                type: 'warning',
-                title: 'Función Exclusiva PRO',
-                message:
-                  'Cambiar el sonido de los regalos es una función del Plan PRO.\n\nEn la versión gratuita, las alertas de regalos utilizan el sonido clásico de Moneda (Coin).\n\n¡Desbloquea el Plan PRO para elegir cualquier efecto o subir tus propias canciones!',
-                confirmLabel: 'Desbloquear con PRO',
-                onConfirm: handleOpenPro,
-              });
-              return;
-            }
-
-            if (val.startsWith('supabase:') || val.startsWith('pro_locked:')) {
+            if (val === 'need_upload' || val.startsWith('supabase:') || val.startsWith('pro_locked:')) {
               if (!isPro) {
                 setAlertModalConfig({
                   isOpen: true,
                   type: 'warning',
                   title: 'Función Exclusiva PRO',
                   message:
-                    'Personalizar el sonido de las alertas es una función del Plan PRO.\n\n¡Desbloquea PRO para que tus audios suenen con los regalos!',
+                    'Subir y usar tu propio audio es una función del Plan PRO.\n\nLos efectos de fábrica (Moneda, Fanfarria, Airhorn, etc.) sí puedes elegirlos en el plan gratuito.',
                   confirmLabel: 'Desbloquear con PRO',
                   onConfirm: handleOpenPro,
                 });
                 return;
               }
-              const url = val.replace('supabase:', '');
-              onSelect('custom', url);
-            } else {
-              onSelect(val, '');
+              setIsSoundsLibraryOpen(true);
+              if (val.startsWith('supabase:')) {
+                onSelect('custom', val.replace('supabase:', ''));
+              }
+              return;
             }
+
+            onSelect(val, val === 'custom' ? customUrl : '');
           }}
           className="w-full bg-[#191A23] border border-[#292A36] rounded-lg px-2.5 py-2 text-xs text-[#F3F3F3] outline-none focus:border-[#B9FF66]"
         >
           {isGiftSound && !isPro ? (
             <>
-              <optgroup label="🔔 Sonido Gratuito">
-                <option value="coin">
-                  🪙 Moneda (Coin) - Chime clásico de recompensa
-                </option>
-              </optgroup>
-              <optgroup label="🔒 Desbloquear con Plan PRO">
-                {AVAILABLE_SOUNDS.filter((s) => s.id !== 'custom' && s.id !== 'coin').map((s) => (
-                  <option key={s.id} value={`pro_locked:${s.id}`}>
-                    {s.name} 🔒 (PRO)
+              <optgroup label="🔔 Efectos de fábrica">
+                {AVAILABLE_SOUNDS.filter((s) => s.id !== 'custom').map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} - {s.desc}
                   </option>
                 ))}
-                {userSounds.length > 0 && (
-                  <option value="pro_locked:custom">
-                    ☁️ Mis Canciones y Audios Subidos 🔒 (PRO)
-                  </option>
-                )}
+              </optgroup>
+              <optgroup label="☁️ Tu audio (PRO)">
+                <option value="need_upload">Subir o elegir mi propio MP3 🔒</option>
               </optgroup>
             </>
           ) : (
@@ -677,12 +655,15 @@ export default function SettingsModal({
                   {isCustom && customUrl && !userSounds.some((s) => s.audio_url === customUrl) && (
                     <option value={`supabase:${customUrl}`}>🎵 Audio Guardado {!isPro ? '🔒 (PRO)' : ''}</option>
                   )}
+                  {isCustom && !customUrl && (
+                    <option value="need_upload">☁️ Elige un audio subido…</option>
+                  )}
                 </optgroup>
               ) : (
                 <optgroup label="☁️ Mis Audios Guardados">
-                  <option disabled value="">
+                  <option value="need_upload">
                     {isPro
-                      ? '(Sin audios subidos aún - usa "Subir Audio" arriba)'
+                      ? 'Subir mi propio audio (usa Subir Audio abajo)'
                       : '🔒 Sube y usa audios personalizados con el Plan PRO'}
                   </option>
                 </optgroup>

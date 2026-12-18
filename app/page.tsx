@@ -14,7 +14,7 @@ import AndroidDownloadCard from '@/components/AndroidDownloadCard';
 import { TikTokLiveEvent, GiftEvent, FollowEvent, ShareEvent, TTSSettings, SoundSettings, StatusEvent, CustomGiftSoundRule } from '@/types/tiktok';
 import { audioEngine } from '@/lib/audioEngine';
 import { ttsEngine, DEFAULT_TTS_SETTINGS, containsBannedWord } from '@/lib/ttsEngine';
-import { DEFAULT_SOUND_SETTINGS, POPULAR_TIKTOK_GIFTS } from '@/lib/soundConfig';
+import { DEFAULT_SOUND_SETTINGS, POPULAR_TIKTOK_GIFTS, resolveAlertSound } from '@/lib/soundConfig';
 import { createClient, isSupabaseConfigured } from '@/utils/supabase/client';
 import { Sparkles } from 'lucide-react';
 import {
@@ -300,22 +300,18 @@ export default function ReadTikApp() {
               );
             });
           } else {
-            // Sonido predeterminado general (Para usuarios no PRO siempre suena 'coin')
-            const isProUser = subscription.isPro || isSim;
-            const soundToPlay =
-              soundSettings.giftSound === 'custom' && isCustomGiftAllowed
-                ? 'custom'
-                : !isProUser
-                ? 'coin'
-                : gift.diamondCount >= 100
-                ? 'fanfare'
-                : (soundSettings.giftSound !== 'none' && soundSettings.giftSound !== 'custom' ? soundSettings.giftSound : 'coin');
+            const resolved = resolveAlertSound(
+              soundSettings.giftSound,
+              soundSettings.customGiftSoundUrl,
+              isCustomGiftAllowed,
+              'coin'
+            );
 
             audioEngine.enqueue(async () => {
               await audioEngine.playSound(
-                soundToPlay,
+                resolved.key,
                 soundSettings.volume ?? 0.8,
-                isCustomGiftAllowed ? soundSettings.customGiftSoundUrl : '',
+                resolved.url,
                 false,
                 soundSettings.maxAlertDuration ?? 5
               );
@@ -350,15 +346,20 @@ export default function ReadTikApp() {
         setLikes(ev.totalLikeCount || ((l) => l + ev.likeCount));
 
         if (soundSettings.enabled || isSim) {
-          const soundKey = soundSettings.likeMilestoneSound !== 'none' ? soundSettings.likeMilestoneSound : 'ding';
+          const resolved = resolveAlertSound(
+            soundSettings.likeMilestoneSound,
+            soundSettings.customLikeSoundUrl,
+            subscription.isPro || isSim,
+            'ding'
+          );
           const currentTotal = ev.totalLikeCount || likes + ev.likeCount;
           const step = soundSettings.likeMilestoneStep || 50;
           if (isSim || currentTotal - lastLikeMilestoneRef.current >= step) {
             lastLikeMilestoneRef.current = currentTotal;
             audioEngine.playSound(
-              soundKey,
+              resolved.key,
               (soundSettings.volume ?? 0.8) * 0.7,
-              subscription.isPro ? soundSettings.customLikeSoundUrl : undefined,
+              resolved.url,
               false,
               soundSettings.maxAlertDuration ?? 5
             );
@@ -374,11 +375,16 @@ export default function ReadTikApp() {
 
         if (soundSettings.enabled || isSim) {
           audioEngine.enqueue(async () => {
-            const soundKey = soundSettings.followSound !== 'none' ? soundSettings.followSound : 'levelup';
+            const resolved = resolveAlertSound(
+              soundSettings.followSound,
+              soundSettings.customFollowSoundUrl,
+              subscription.isPro || isSim,
+              'levelup'
+            );
             await audioEngine.playSound(
-              soundKey,
+              resolved.key,
               soundSettings.volume ?? 0.8,
-              subscription.isPro ? soundSettings.customFollowSoundUrl : undefined,
+              resolved.url,
               false,
               soundSettings.maxAlertDuration ?? 5
             );
@@ -399,11 +405,16 @@ export default function ReadTikApp() {
 
         if (soundSettings.enabled || isSim) {
           audioEngine.enqueue(async () => {
-            const soundKey = soundSettings.shareSound !== 'none' ? soundSettings.shareSound : 'chime';
+            const resolved = resolveAlertSound(
+              soundSettings.shareSound,
+              soundSettings.customShareSoundUrl,
+              subscription.isPro || isSim,
+              'chime'
+            );
             await audioEngine.playSound(
-              soundKey,
+              resolved.key,
               soundSettings.volume ?? 0.8,
-              subscription.isPro ? soundSettings.customShareSoundUrl : undefined,
+              resolved.url,
               false,
               soundSettings.maxAlertDuration ?? 5
             );

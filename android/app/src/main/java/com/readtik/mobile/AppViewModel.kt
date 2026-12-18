@@ -1,6 +1,7 @@
 package com.readtik.mobile
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.readtik.mobile.audio.SoundEngine
@@ -16,6 +17,7 @@ import com.readtik.mobile.data.LiveEvent
 import com.readtik.mobile.data.LiveStats
 import com.readtik.mobile.data.SettingsStore
 import com.readtik.mobile.data.SoundSettings
+import com.readtik.mobile.data.StoredSound
 import com.readtik.mobile.data.SubscriptionInfo
 import com.readtik.mobile.data.TtsSettings
 import com.readtik.mobile.live.LiveForegroundService
@@ -38,6 +40,9 @@ data class UiState(
     val tts: TtsSettings = TtsSettings(),
     val sounds: SoundSettings = SoundSettings(),
     val subscription: SubscriptionInfo = SubscriptionInfo(),
+    val userSounds: List<StoredSound> = emptyList(),
+    val soundsBusy: Boolean = false,
+    val soundsStatus: String = "",
     val showSettings: Boolean = false,
     val showSimulator: Boolean = false,
     val showPro: Boolean = false,
@@ -78,7 +83,124 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun applySession(email: String?) {
         val sub = auth.loadSubscription(email)
         dispatcher.isPro = sub.isPro
-        _ui.update { it.copy(userEmail = email, subscription = sub) }
+        val sounds = auth.loadUserSounds(email)
+        _ui.update { it.copy(userEmail = email, subscription = sub, userSounds = sounds) }
+    }
+
+    fun refreshSounds() = viewModelScope.launch {
+        val email = _ui.value.userEmail ?: return@launch
+        val sounds = auth.loadUserSounds(email)
+        _ui.update { it.copy(userSounds = sounds) }
+    }
+
+    fun uploadSound(uri: Uri) = viewModelScope.launch {
+        _ui.update { it.copy(soundsBusy = true, soundsStatus = "Subiendo audio...") }
+        runCatching {
+            val email = _ui.value.userEmail ?: error("Inicia sesión para subir audios.")
+            if (!_ui.value.subscription.isPro) error("El audio personalizado es exclusivo PRO.")
+            val sound = auth.uploadSound(getApplication(), email, uri)
+            _ui.update { state ->
+                state.copy(
+                    userSounds = listOf(sound) + state.userSounds.filterNot { it.audio_url == sound.audio_url },
+                    soundsStatus = "\"${sound.nombre}\" subido y vinculado a regalos.",
+                )
+            }
+            updateSounds { it.copy(giftSound = "custom", customGiftSoundUrl = sound.audio_url) }
+        }.onFailure { err ->
+            _ui.update { it.copy(soundsStatus = err.message ?: "No se pudo subir el audio.") }
+        }
+        _ui.update { it.copy(soundsBusy = false) }
+    }
+
+    fun deleteSound(sound: StoredSound) = viewModelScope.launch {
+        val email = _ui.value.userEmail ?: return@launch
+        _ui.update { it.copy(soundsBusy = true, soundsStatus = "Eliminando audio...") }
+        runCatching { auth.deleteSound(email, sound) }
+            .onSuccess {
+                _ui.update { state ->
+                    state.copy(
+                        userSounds = state.userSounds.filterNot { it.id == sound.id && it.audio_url == sound.audio_url },
+                        soundsStatus = "Audio eliminado.",
+                    )
+                }
+                updateSounds { settings ->
+                    var next = settings
+                    if (next.customGiftSoundUrl == sound.audio_url) {
+                        next = next.copy(customGiftSoundUrl = "", giftSound = if (next.giftSound == "custom") "coin" else next.giftSound)
+                    }
+                    if (next.customFollowSoundUrl == sound.audio_url) {
+                        next = next.copy(customFollowSoundUrl = "", followSound = "levelup")
+                    }
+                    if (next.customShareSoundUrl == sound.audio_url) {
+                        next = next.copy(customShareSoundUrl = "", shareSound = "chime")
+                    }
+                    if (next.customLikeSoundUrl == sound.audio_url) {
+                        next = next.copy(customLikeSoundUrl = "", likeMilestoneSound = "ding")
+                    }
+                    next.copy(
+                        customGiftRules = next.customGiftRules.map { rule ->
+                            if (rule.soundUrl == sound.audio_url) {
+                                rule.copy(soundKey = "coin", soundUrl = "", soundName = "Moneda (Coin)")
+                            } else rule
+                        },
+                    )
+                }
+            }
+            .onFailure { err ->
+                _ui.update { it.copy(soundsStatus = err.message ?: "No se pudo eliminar el audio.") }
+            }
+        _ui.update { it.copy(soundsBusy = false) }
+    }
+
+    fun useSoundForGifts(sound: StoredSound) = useSoundFor(sound, "gift")
+
+    fun selectEventSound(target: String, key: String) {
+        if (key == "custom" && !_ui.value.subscription.isPro) {
+            togglePro(true)
+            return
+        }
+        updateSounds { s ->
+            when (target) {
+                "follow" -> s.copy(followSound = key)
+                "share" -> s.copy(shareSound = key)
+                "like" -> s.copy(likeMilestoneSound = key)
+                else -> s.copy(giftSound = key)
+            }
+        }
+        if (key == "custom") {
+            val url = customUrlFor(target)
+            if (url.isNotBlank()) playSound("custom", url)
+            else _ui.update { it.copy(soundsStatus = "Sube un audio abajo y pulsa Usar para asignarlo a ${targetLabel(target)}.") }
+        } else {
+            playSound(key)
+        }
+    }
+
+    fun useSoundFor(sound: StoredSound, target: String) {
+        updateSounds { s ->
+            when (target) {
+                "follow" -> s.copy(followSound = "custom", customFollowSoundUrl = sound.audio_url)
+                "share" -> s.copy(shareSound = "custom", customShareSoundUrl = sound.audio_url)
+                "like" -> s.copy(likeMilestoneSound = "custom", customLikeSoundUrl = sound.audio_url)
+                else -> s.copy(giftSound = "custom", customGiftSoundUrl = sound.audio_url)
+            }
+        }
+        playSound("custom", sound.audio_url)
+        _ui.update { it.copy(soundsStatus = "\"${sound.nombre}\" vinculado a ${targetLabel(target)}.") }
+    }
+
+    private fun customUrlFor(target: String): String = when (target) {
+        "follow" -> _ui.value.sounds.customFollowSoundUrl
+        "share" -> _ui.value.sounds.customShareSoundUrl
+        "like" -> _ui.value.sounds.customLikeSoundUrl
+        else -> _ui.value.sounds.customGiftSoundUrl
+    }
+
+    private fun targetLabel(target: String) = when (target) {
+        "follow" -> "follows"
+        "share" -> "shares"
+        "like" -> "likes"
+        else -> "regalos"
     }
 
     fun setSignUp(value: Boolean) = _ui.update { it.copy(isSignUp = value, authError = "", authSuccess = "") }
@@ -184,7 +306,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun replayTts(text: String) = ttsEngine.speak(text, forcePriority = true, bypassDisabled = true)
 
-    fun playSound(key: String) = soundEngine.playNow(key, _ui.value.sounds.volume)
+    fun playSound(key: String, url: String? = null) = soundEngine.playNow(key, _ui.value.sounds.volume, url)
 
     fun updateTts(transform: (TtsSettings) -> TtsSettings) = viewModelScope.launch {
         val next = transform(_ui.value.tts)

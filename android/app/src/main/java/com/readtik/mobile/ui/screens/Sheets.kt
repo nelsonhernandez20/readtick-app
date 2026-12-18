@@ -18,11 +18,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -52,6 +59,7 @@ import com.readtik.mobile.UiState
 import com.readtik.mobile.data.Catalog
 import com.readtik.mobile.data.CustomGiftSoundRule
 import com.readtik.mobile.data.LiveEvent
+import com.readtik.mobile.data.StoredSound
 import com.readtik.mobile.ui.components.GhostButton
 import com.readtik.mobile.ui.components.LimeButton
 import com.readtik.mobile.ui.components.ReadField
@@ -160,7 +168,10 @@ fun SettingsSheet(state: UiState, vm: AppViewModel) {
             )
             FilterChip(
                 selected = state.settingsTab == "sounds",
-                onClick = { vm.setSettingsTab("sounds") },
+                onClick = {
+                    vm.setSettingsTab("sounds")
+                    vm.refreshSounds()
+                },
                 label = { Text("Sonidos") },
                 colors = chipColors(),
             )
@@ -223,43 +234,185 @@ private fun SoundSettingsPane(state: UiState, vm: AppViewModel) {
     val s = state.sounds
     ToggleRow("Activar sonidos", s.enabled) { vm.updateSounds { it.copy(enabled = s.enabled.not()) } }
     LabeledSlider("Volumen alertas", s.volume, 0f, 1f) { v -> vm.updateSounds { it.copy(volume = v) } }
+    var assignTarget by remember { mutableStateOf("gift") }
     Text("Sonido de regalos", color = BrandMuted, fontSize = 12.sp)
-    SoundPicker(s.giftSound) { key -> vm.updateSounds { it.copy(giftSound = key) } }
+    SoundPicker(s.giftSound) { key ->
+        if (key == "custom") assignTarget = "gift"
+        vm.selectEventSound("gift", key)
+    }
+    AssignedCustomHint(s.giftSound, s.customGiftSoundUrl, state.userSounds)
     Text("Follows", color = BrandMuted, fontSize = 12.sp)
-    SoundPicker(s.followSound) { key -> vm.updateSounds { it.copy(followSound = key) } }
+    SoundPicker(s.followSound) { key ->
+        if (key == "custom") assignTarget = "follow"
+        vm.selectEventSound("follow", key)
+    }
+    AssignedCustomHint(s.followSound, s.customFollowSoundUrl, state.userSounds)
     Text("Shares", color = BrandMuted, fontSize = 12.sp)
-    SoundPicker(s.shareSound) { key -> vm.updateSounds { it.copy(shareSound = key) } }
+    SoundPicker(s.shareSound) { key ->
+        if (key == "custom") assignTarget = "share"
+        vm.selectEventSound("share", key)
+    }
+    AssignedCustomHint(s.shareSound, s.customShareSoundUrl, state.userSounds)
     Text("Likes (hito)", color = BrandMuted, fontSize = 12.sp)
-    SoundPicker(s.likeMilestoneSound) { key -> vm.updateSounds { it.copy(likeMilestoneSound = key) } }
+    SoundPicker(s.likeMilestoneSound) { key ->
+        if (key == "custom") assignTarget = "like"
+        vm.selectEventSound("like", key)
+    }
+    AssignedCustomHint(s.likeMilestoneSound, s.customLikeSoundUrl, state.userSounds)
     ReadField(s.likeMilestoneStep.toString(), { v -> vm.updateSounds { it.copy(likeMilestoneStep = v.toIntOrNull() ?: 50) } }, Modifier.fillMaxWidth(), "Cada cuántos likes")
     if (state.subscription.isPro) {
-        ReadField(s.customGiftSoundUrl, { v -> vm.updateSounds { it.copy(customGiftSoundUrl = v) } }, Modifier.fillMaxWidth(), "URL audio regalos")
+        SoundLibraryPane(state, vm, assignTarget)
         var gift by remember { mutableStateOf("Rosa") }
-        var url by remember { mutableStateOf("") }
+        var selectedUrl by remember { mutableStateOf("") }
+        var selectedName by remember { mutableStateOf("") }
         Text("Reglas por regalo", color = BrandLight, fontWeight = FontWeight.Bold)
+        Text("Elige un audio subido y el nombre del regalo (ej. Rosa).", color = BrandMuted, fontSize = 11.sp)
         ReadField(gift, { gift = it }, Modifier.fillMaxWidth(), "Nombre del regalo")
-        ReadField(url, { url = it }, Modifier.fillMaxWidth(), "URL MP3")
-        LimeButton("Agregar regla") {
+        if (state.userSounds.isNotEmpty()) {
+            ChipWrap {
+                state.userSounds.forEach { sound ->
+                    FilterChip(
+                        selected = selectedUrl == sound.audio_url,
+                        onClick = {
+                            selectedUrl = sound.audio_url
+                            selectedName = sound.nombre
+                        },
+                        label = { Text(sound.nombre) },
+                        colors = chipColors(),
+                    )
+                }
+            }
+        }
+        LimeButton("Agregar regla", enabled = gift.isNotBlank() && selectedUrl.isNotBlank()) {
             vm.addGiftRule(
                 CustomGiftSoundRule(
                     id = UUID.randomUUID().toString(),
                     giftName = gift,
-                    soundKey = if (url.isBlank()) "coin" else "custom",
-                    soundUrl = url,
+                    soundKey = "custom",
+                    soundUrl = selectedUrl,
+                    soundName = selectedName,
                 ),
             )
         }
         s.customGiftRules.forEach { rule ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${rule.giftName} → ${rule.soundKey}", color = BrandMuted, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                Text(
+                    "${rule.giftName} → ${rule.soundName.ifBlank { rule.soundKey }}",
+                    color = BrandMuted,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 12.sp,
+                )
                 IconButton(onClick = { vm.removeGiftRule(rule.id) }) { Icon(Icons.Default.Close, null, tint = BrandRose) }
             }
         }
     } else {
-        Text("Las canciones por regalo son PRO.", color = BrandMuted, fontSize = 12.sp)
+        Text("Subir tu propio MP3 es PRO. Fanfarria, airhorn y el resto de efectos sí puedes elegirlos ahora.", color = BrandMuted, fontSize = 12.sp)
         GhostButton("Activar PRO") { vm.togglePro(true) }
     }
-    LimeButton("Probar moneda") { vm.playSound("coin") }
+    LimeButton("Probar alerta de regalos") {
+        val custom = s.giftSound == "custom" && s.customGiftSoundUrl.isNotBlank()
+        vm.playSound(if (custom) "custom" else s.giftSound.takeUnless { it == "custom" } ?: "coin", s.customGiftSoundUrl.takeIf { custom })
+    }
+}
+
+@Composable
+private fun AssignedCustomHint(key: String, url: String, library: List<StoredSound>) {
+    if (key != "custom") return
+    val name = library.find { it.audio_url == url }?.nombre
+    Text(
+        if (url.isNotBlank()) "Audio activo: ${name ?: "archivo subido"}"
+        else "Aún no hay un archivo. Sube un MP3 abajo y pulsa Usar.",
+        color = if (url.isNotBlank()) BrandLime else BrandRose,
+        fontSize = 11.sp,
+    )
+}
+
+@Composable
+private fun SoundLibraryPane(
+    state: UiState,
+    vm: AppViewModel,
+    assignTarget: String,
+) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.uploadSound(it) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Default.CloudUpload, contentDescription = null, tint = BrandLime, modifier = Modifier.size(18.dp))
+        Text("Tus audios", color = BrandLight, fontWeight = FontWeight.Bold)
+    }
+    Text("Sube un MP3 o WAV (máx. 1 MB). Elige un evento arriba (regalos, follows…) y pulsa Usar.", color = BrandMuted, fontSize = 11.sp)
+    Text(
+        "Se asignará a: ${when (assignTarget) { "follow" -> "Follows"; "share" -> "Shares"; "like" -> "Likes"; else -> "Regalos" }}",
+        color = BrandLime,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        LimeButton("Subir audio", enabled = !state.soundsBusy) {
+            picker.launch(arrayOf("audio/*", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/ogg"))
+        }
+        if (state.soundsBusy) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = BrandLime, strokeWidth = 2.dp)
+        }
+    }
+    if (state.soundsStatus.isNotBlank()) {
+        Text(state.soundsStatus, color = BrandLime, fontSize = 12.sp)
+    }
+    if (state.userSounds.isEmpty() && !state.soundsBusy) {
+        Text("Aún no hay audios en tu biblioteca.", color = BrandMuted, fontSize = 12.sp)
+    }
+    state.userSounds.forEach { sound ->
+        val usedUrl = when (assignTarget) {
+            "follow" -> state.sounds.customFollowSoundUrl
+            "share" -> state.sounds.customShareSoundUrl
+            "like" -> state.sounds.customLikeSoundUrl
+            else -> state.sounds.customGiftSoundUrl
+        }
+        val usedKey = when (assignTarget) {
+            "follow" -> state.sounds.followSound
+            "share" -> state.sounds.shareSound
+            "like" -> state.sounds.likeMilestoneSound
+            else -> state.sounds.giftSound
+        }
+        val used = usedKey == "custom" && usedUrl == sound.audio_url
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, if (used) BrandLime else BrandBorder, RoundedCornerShape(12.dp))
+                .background(BrandSurface)
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(sound.nombre, color = BrandLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(
+                    if (used) "Activo" else (sound.file_size?.let { "${"%.1f".format(it / (1024f * 1024f))} MB" } ?: "Audio"),
+                    color = if (used) BrandLime else BrandMuted,
+                    fontSize = 11.sp,
+                )
+            }
+            IconButton(onClick = { vm.playSound("custom", sound.audio_url) }) {
+                Icon(Icons.Default.PlayArrow, contentDescription = "Probar", tint = BrandLime)
+            }
+            if (used) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = BrandLime, modifier = Modifier.padding(end = 4.dp))
+            } else {
+                GhostButton("Usar") { vm.useSoundFor(sound, assignTarget) }
+            }
+            IconButton(onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("audio", sound.audio_url))
+            }) {
+                Icon(Icons.Default.ContentCopy, contentDescription = "Copiar URL", tint = BrandMuted)
+            }
+            IconButton(onClick = { vm.deleteSound(sound) }, enabled = !state.soundsBusy) {
+                Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = BrandRose)
+            }
+        }
+    }
 }
 
 @Composable

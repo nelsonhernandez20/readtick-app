@@ -9,8 +9,25 @@ export const AVAILABLE_SOUNDS = [
   { id: 'applause', name: '👏 Aplausos / Ovación', desc: 'Multitud celebrando' },
   { id: 'chime', name: '✨ Chime Melódico', desc: 'Brillo campana' },
   { id: 'none', name: '🔇 Silencio (Sin sonido)', desc: 'Desactiva sonido para este evento' },
-  { id: 'custom', name: '🔗 Audio Personalizado', desc: 'Usa una URL de audio MP3/WAV' },
+  { id: 'custom', name: '☁️ Mi audio subido', desc: 'Elige un MP3/WAV de tu almacenamiento' },
 ];
+
+/** Resuelve qué sonido reproducir. Los efectos de fábrica respetan la selección; el audio subido es PRO. */
+export function resolveAlertSound(
+  configured: string | undefined,
+  customUrl: string | undefined,
+  allowCustom: boolean,
+  fallback: string
+): { key: string; url?: string } {
+  const key = (configured || fallback).trim() || fallback;
+  if (key === 'none') return { key: 'none' };
+  if (key === 'custom') {
+    const url = (customUrl || '').trim();
+    if (allowCustom && url) return { key: 'custom', url };
+    return { key: fallback };
+  }
+  return { key };
+}
 
 export const POPULAR_TIKTOK_GIFTS = [
   { name: 'Rose', spanish: 'Rosa', emoji: '🌹', defaultCoins: 1 },

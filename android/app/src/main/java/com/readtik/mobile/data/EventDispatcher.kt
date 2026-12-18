@@ -68,7 +68,7 @@ class EventDispatcher(
                 return DispatchResult(stats = current.copy(likes = total))
             }
             "follow" -> {
-                playNamed(soundSettings.followSound, soundSettings.customFollowSoundUrl, "levelup")
+                playConfigured(soundSettings.followSound, soundSettings.customFollowSoundUrl, "levelup", event.isSimulated)
                 if (ttsSettings.enabled || event.isSimulated) {
                     if (ttsSettings.readFollows || event.isSimulated) {
                         tts.speak(
@@ -81,7 +81,7 @@ class EventDispatcher(
                 return DispatchResult(alert = event)
             }
             "share" -> {
-                playNamed(soundSettings.shareSound, soundSettings.customShareSoundUrl, "chime")
+                playConfigured(soundSettings.shareSound, soundSettings.customShareSoundUrl, "chime", event.isSimulated)
                 if ((ttsSettings.enabled || event.isSimulated) && (ttsSettings.readShares || event.isSimulated)) {
                     tts.speak(
                         (ttsSettings.shareTemplate.ifBlank { "¡{user} compartió el directo!" })
@@ -120,8 +120,9 @@ class EventDispatcher(
         val customAllowed = isPro || event.isSimulated
         val matched = if (customAllowed) soundSettings.customGiftRules.find { matchesGift(it, event) } else null
         if (matched != null) {
+            val ruleKey = if (matched.soundKey == "custom" && matched.soundUrl.isBlank()) "coin" else matched.soundKey
             sounds.enqueue(
-                matched.soundKey,
+                ruleKey,
                 matched.volume,
                 matched.soundUrl,
                 matched.interruptPrevious,
@@ -129,20 +130,7 @@ class EventDispatcher(
             )
             return
         }
-        val soundToPlay = when {
-            soundSettings.giftSound == "custom" && customAllowed -> "custom"
-            !customAllowed -> "coin"
-            event.diamondCount >= 100 -> "fanfare"
-            soundSettings.giftSound != "none" && soundSettings.giftSound != "custom" -> soundSettings.giftSound
-            else -> "coin"
-        }
-        sounds.enqueue(
-            soundToPlay,
-            soundSettings.volume,
-            if (customAllowed) soundSettings.customGiftSoundUrl else "",
-            false,
-            soundSettings.maxAlertDuration,
-        )
+        playConfigured(soundSettings.giftSound, soundSettings.customGiftSoundUrl, "coin", event.isSimulated)
     }
 
     private fun speakGift(event: LiveEvent) {
@@ -161,27 +149,40 @@ class EventDispatcher(
 
     private fun playLike(event: LiveEvent, total: Int) {
         if (!(soundSettings.enabled || event.isSimulated)) return
-        val key = if (soundSettings.likeMilestoneSound != "none") soundSettings.likeMilestoneSound else "ding"
         val step = soundSettings.likeMilestoneStep.coerceAtLeast(1)
         if (event.isSimulated || total - lastLikeMilestone >= step) {
             lastLikeMilestone = total
-            sounds.enqueue(
-                key,
-                soundSettings.volume * 0.7f,
-                if (isPro) soundSettings.customLikeSoundUrl else null,
-                false,
-                soundSettings.maxAlertDuration,
+            playConfigured(
+                soundSettings.likeMilestoneSound,
+                soundSettings.customLikeSoundUrl,
+                "ding",
+                event.isSimulated,
+                volumeScale = 0.7f,
             )
         }
     }
 
-    private fun playNamed(configured: String, customUrl: String, fallback: String) {
-        if (!(soundSettings.enabled)) return
-        val key = if (configured != "none") configured else fallback
+    private fun playConfigured(
+        configured: String,
+        customUrl: String?,
+        fallback: String,
+        simulated: Boolean,
+        volumeScale: Float = 1f,
+    ) {
+        if (!(soundSettings.enabled || simulated)) return
+        val allowCustom = isPro || simulated
+        val url = customUrl?.trim().orEmpty()
+        val key = when {
+            configured == "none" -> return
+            configured == "custom" && allowCustom && url.isNotEmpty() -> "custom"
+            configured == "custom" -> fallback
+            configured.isBlank() -> fallback
+            else -> configured
+        }
         sounds.enqueue(
             key,
-            soundSettings.volume,
-            if (isPro) customUrl else null,
+            soundSettings.volume * volumeScale,
+            url.takeIf { key == "custom" },
             false,
             soundSettings.maxAlertDuration,
         )
