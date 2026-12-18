@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class UiState(
     val ready: Boolean = false,
@@ -177,6 +178,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun useSoundFor(sound: StoredSound, target: String) {
+        if (target.startsWith("rule:")) {
+            updateGiftRuleSound(target.removePrefix("rule:"), "custom", sound.audio_url, sound.nombre)
+            _ui.update { it.copy(soundsStatus = "\"${sound.nombre}\" vinculado a este regalo.") }
+            return
+        }
         updateSounds { s ->
             when (target) {
                 "follow" -> s.copy(followSound = "custom", customFollowSoundUrl = sound.audio_url)
@@ -329,6 +335,57 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addGiftRule(rule: CustomGiftSoundRule) = updateSounds { it.copy(customGiftRules = it.customGiftRules + rule) }
     fun removeGiftRule(id: String) = updateSounds { it.copy(customGiftRules = it.customGiftRules.filterNot { r -> r.id == id }) }
+
+    fun addGiftByName(spanishName: String, englishName: String = "") {
+        val exists = _ui.value.sounds.customGiftRules.any { rule ->
+            rule.giftName.equals(spanishName, ignoreCase = true) ||
+                (englishName.isNotBlank() && rule.giftName.equals(englishName, ignoreCase = true))
+        }
+        if (exists) return
+        val first = _ui.value.userSounds.firstOrNull()
+        addGiftRule(
+            CustomGiftSoundRule(
+                id = UUID.randomUUID().toString(),
+                giftName = spanishName,
+                soundKey = if (first != null) "custom" else "coin",
+                soundUrl = first?.audio_url.orEmpty(),
+                soundName = first?.nombre ?: "Moneda (Coin)",
+            ),
+        )
+    }
+
+    fun updateGiftRuleSound(id: String, key: String, url: String = "", name: String = "") {
+        val libraryName = _ui.value.userSounds.find { it.audio_url == url }?.nombre
+        val catalogName = Catalog.sounds.find { it.id == key }?.name
+        updateSounds { settings ->
+            settings.copy(
+                customGiftRules = settings.customGiftRules.map { rule ->
+                    if (rule.id != id) rule
+                    else {
+                        val nextUrl = when {
+                            key != "custom" -> ""
+                            url.isNotBlank() -> url
+                            else -> rule.soundUrl
+                        }
+                        rule.copy(
+                            soundKey = key,
+                            soundUrl = nextUrl,
+                            soundName = libraryName ?: name.ifBlank { catalogName ?: rule.soundName },
+                        )
+                    }
+                },
+            )
+        }
+        if (key == "custom") {
+            val playUrl = url.ifBlank {
+                _ui.value.sounds.customGiftRules.find { it.id == id }?.soundUrl.orEmpty()
+            }
+            if (playUrl.isNotBlank()) playSound("custom", playUrl)
+            else _ui.update { it.copy(soundsStatus = "Sube un audio y pulsa Usar para este regalo.") }
+        } else {
+            playSound(key)
+        }
+    }
 
     fun toggleSettings(open: Boolean = !_ui.value.showSettings) = _ui.update { it.copy(showSettings = open) }
     fun toggleSimulator(open: Boolean = !_ui.value.showSimulator) = _ui.update { it.copy(showSimulator = open) }

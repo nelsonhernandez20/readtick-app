@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -57,7 +60,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.readtik.mobile.AppViewModel
 import com.readtik.mobile.UiState
 import com.readtik.mobile.data.Catalog
-import com.readtik.mobile.data.CustomGiftSoundRule
 import com.readtik.mobile.data.LiveEvent
 import com.readtik.mobile.data.StoredSound
 import com.readtik.mobile.ui.components.GhostButton
@@ -71,7 +73,6 @@ import com.readtik.mobile.ui.theme.BrandMuted
 import com.readtik.mobile.ui.theme.BrandRose
 import com.readtik.mobile.ui.theme.BrandSurface
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 private val users = listOf(
     Triple("Carlos Gamer", "carlos_pro99", ""),
@@ -158,7 +159,13 @@ private fun gift(name: String, diamonds: Int, count: Int = 1) = LiveEvent(
 
 @Composable
 fun SettingsSheet(state: UiState, vm: AppViewModel) {
-    SheetScaffold("Configuración", onClose = { vm.toggleSettings(false) }) {
+    SheetScaffold(
+        title = "Configuración",
+        onClose = { vm.toggleSettings(false) },
+        footer = {
+            LimeButton("Guardar y cerrar", Modifier.fillMaxWidth()) { vm.toggleSettings(false) }
+        },
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = state.settingsTab == "tts",
@@ -262,49 +269,7 @@ private fun SoundSettingsPane(state: UiState, vm: AppViewModel) {
     ReadField(s.likeMilestoneStep.toString(), { v -> vm.updateSounds { it.copy(likeMilestoneStep = v.toIntOrNull() ?: 50) } }, Modifier.fillMaxWidth(), "Cada cuántos likes")
     if (state.subscription.isPro) {
         SoundLibraryPane(state, vm, assignTarget)
-        var gift by remember { mutableStateOf("Rosa") }
-        var selectedUrl by remember { mutableStateOf("") }
-        var selectedName by remember { mutableStateOf("") }
-        Text("Reglas por regalo", color = BrandLight, fontWeight = FontWeight.Bold)
-        Text("Elige un audio subido y el nombre del regalo (ej. Rosa).", color = BrandMuted, fontSize = 11.sp)
-        ReadField(gift, { gift = it }, Modifier.fillMaxWidth(), "Nombre del regalo")
-        if (state.userSounds.isNotEmpty()) {
-            ChipWrap {
-                state.userSounds.forEach { sound ->
-                    FilterChip(
-                        selected = selectedUrl == sound.audio_url,
-                        onClick = {
-                            selectedUrl = sound.audio_url
-                            selectedName = sound.nombre
-                        },
-                        label = { Text(sound.nombre) },
-                        colors = chipColors(),
-                    )
-                }
-            }
-        }
-        LimeButton("Agregar regla", enabled = gift.isNotBlank() && selectedUrl.isNotBlank()) {
-            vm.addGiftRule(
-                CustomGiftSoundRule(
-                    id = UUID.randomUUID().toString(),
-                    giftName = gift,
-                    soundKey = "custom",
-                    soundUrl = selectedUrl,
-                    soundName = selectedName,
-                ),
-            )
-        }
-        s.customGiftRules.forEach { rule ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${rule.giftName} → ${rule.soundName.ifBlank { rule.soundKey }}",
-                    color = BrandMuted,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 12.sp,
-                )
-                IconButton(onClick = { vm.removeGiftRule(rule.id) }) { Icon(Icons.Default.Close, null, tint = BrandRose) }
-            }
-        }
+        GiftRulesSection(state, vm) { assignTarget = it }
     } else {
         Text("Subir tu propio MP3 es PRO. Fanfarria, airhorn y el resto de efectos sí puedes elegirlos ahora.", color = BrandMuted, fontSize = 12.sp)
         GhostButton("Activar PRO") { vm.togglePro(true) }
@@ -313,6 +278,116 @@ private fun SoundSettingsPane(state: UiState, vm: AppViewModel) {
         val custom = s.giftSound == "custom" && s.customGiftSoundUrl.isNotBlank()
         vm.playSound(if (custom) "custom" else s.giftSound.takeUnless { it == "custom" } ?: "coin", s.customGiftSoundUrl.takeIf { custom })
     }
+}
+
+@Composable
+private fun GiftRulesSection(state: UiState, vm: AppViewModel, onAssignTarget: (String) -> Unit) {
+    val s = state.sounds
+    var giftMenuOpen by remember { mutableStateOf(false) }
+    var customGiftOpen by remember { mutableStateOf(false) }
+    var customGiftName by remember { mutableStateOf("") }
+
+    Text("Sonido para un regalo específico", color = BrandLight, fontWeight = FontWeight.Bold)
+    Text("Igual que en la web: elige el regalo y después su sonido.", color = BrandMuted, fontSize = 11.sp)
+    Box {
+        LimeButton("Selecciona un regalo...") { giftMenuOpen = true }
+        DropdownMenu(expanded = giftMenuOpen, onDismissRequest = { giftMenuOpen = false }) {
+            Catalog.popularGifts.forEach { gift ->
+                val added = s.customGiftRules.any { rule ->
+                    rule.giftName.equals(gift.spanish, ignoreCase = true) ||
+                        rule.giftName.equals(gift.name, ignoreCase = true)
+                }
+                DropdownMenuItem(
+                    text = { Text("${gift.emoji} ${gift.spanish}${if (added) "  ✓" else ""}") },
+                    enabled = !added,
+                    onClick = {
+                        vm.addGiftByName(gift.spanish, gift.name)
+                        giftMenuOpen = false
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("✍️ Escribir otro regalo...") },
+                onClick = {
+                    customGiftOpen = true
+                    giftMenuOpen = false
+                },
+            )
+        }
+    }
+    if (customGiftOpen) {
+        ReadField(customGiftName, { customGiftName = it }, Modifier.fillMaxWidth(), "Nombre del regalo (ej. Rosa)")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LimeButton("Agregar") {
+                val name = customGiftName.trim()
+                if (name.isNotEmpty()) {
+                    vm.addGiftByName(name)
+                    customGiftName = ""
+                    customGiftOpen = false
+                }
+            }
+            GhostButton("Cancelar") {
+                customGiftOpen = false
+                customGiftName = ""
+            }
+        }
+    }
+    s.customGiftRules.forEach { rule ->
+        val preset = Catalog.popularGifts.find {
+            it.spanish.equals(rule.giftName, ignoreCase = true) || it.name.equals(rule.giftName, ignoreCase = true)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "${preset?.emoji ?: "🎁"} Sonido para ${preset?.spanish ?: rule.giftName}",
+                color = BrandLight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { vm.removeGiftRule(rule.id) }) {
+                Icon(Icons.Default.Close, null, tint = BrandRose)
+            }
+        }
+        SoundPicker(rule.soundKey) { key ->
+            if (key == "custom") onAssignTarget("rule:${rule.id}")
+            vm.updateGiftRuleSound(rule.id, key)
+        }
+        AssignedCustomHint(rule.soundKey, rule.soundUrl, state.userSounds)
+    }
+}
+
+private fun assignTargetLabel(state: UiState, assignTarget: String): String {
+    if (assignTarget.startsWith("rule:")) {
+        val id = assignTarget.removePrefix("rule:")
+        val name = state.sounds.customGiftRules.find { it.id == id }?.giftName
+        return "Regalo: ${name ?: "específico"}"
+    }
+    return when (assignTarget) {
+        "follow" -> "Follows"
+        "share" -> "Shares"
+        "like" -> "Likes"
+        else -> "Regalos (general)"
+    }
+}
+
+private fun isSoundAssigned(state: UiState, assignTarget: String, audioUrl: String): Boolean {
+    if (assignTarget.startsWith("rule:")) {
+        val rule = state.sounds.customGiftRules.find { it.id == assignTarget.removePrefix("rule:") }
+        return rule?.soundKey == "custom" && rule.soundUrl == audioUrl
+    }
+    val usedUrl = when (assignTarget) {
+        "follow" -> state.sounds.customFollowSoundUrl
+        "share" -> state.sounds.customShareSoundUrl
+        "like" -> state.sounds.customLikeSoundUrl
+        else -> state.sounds.customGiftSoundUrl
+    }
+    val usedKey = when (assignTarget) {
+        "follow" -> state.sounds.followSound
+        "share" -> state.sounds.shareSound
+        "like" -> state.sounds.likeMilestoneSound
+        else -> state.sounds.giftSound
+    }
+    return usedKey == "custom" && usedUrl == audioUrl
 }
 
 @Composable
@@ -341,9 +416,9 @@ private fun SoundLibraryPane(
         Icon(Icons.Default.CloudUpload, contentDescription = null, tint = BrandLime, modifier = Modifier.size(18.dp))
         Text("Tus audios", color = BrandLight, fontWeight = FontWeight.Bold)
     }
-    Text("Sube un MP3 o WAV (máx. 1 MB). Elige un evento arriba (regalos, follows…) y pulsa Usar.", color = BrandMuted, fontSize = 11.sp)
+    Text("Puedes subir varios MP3 o WAV. Cada uno máx. 1 MB. Luego pulsa Usar para asignarlo.", color = BrandMuted, fontSize = 11.sp)
     Text(
-        "Se asignará a: ${when (assignTarget) { "follow" -> "Follows"; "share" -> "Shares"; "like" -> "Likes"; else -> "Regalos" }}",
+        "Se asignará a: ${assignTargetLabel(state, assignTarget)}",
         color = BrandLime,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
@@ -363,19 +438,7 @@ private fun SoundLibraryPane(
         Text("Aún no hay audios en tu biblioteca.", color = BrandMuted, fontSize = 12.sp)
     }
     state.userSounds.forEach { sound ->
-        val usedUrl = when (assignTarget) {
-            "follow" -> state.sounds.customFollowSoundUrl
-            "share" -> state.sounds.customShareSoundUrl
-            "like" -> state.sounds.customLikeSoundUrl
-            else -> state.sounds.customGiftSoundUrl
-        }
-        val usedKey = when (assignTarget) {
-            "follow" -> state.sounds.followSound
-            "share" -> state.sounds.shareSound
-            "like" -> state.sounds.likeMilestoneSound
-            else -> state.sounds.giftSound
-        }
-        val used = usedKey == "custom" && usedUrl == sound.audio_url
+        val used = isSoundAssigned(state, assignTarget, sound.audio_url)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -464,7 +527,12 @@ private fun BankRow(context: Context, label: String, value: String) {
 }
 
 @Composable
-private fun SheetScaffold(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun SheetScaffold(
+    title: String,
+    onClose: () -> Unit,
+    footer: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
@@ -482,8 +550,24 @@ private fun SheetScaffold(title: String, onClose: () -> Unit, content: @Composab
                 Text(title, color = BrandLight, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Default.Close, null, tint = BrandMuted) }
             }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 content()
+            }
+            if (footer != null) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(BrandSurface)
+                        .padding(12.dp),
+                ) {
+                    footer()
+                }
             }
         }
     }
