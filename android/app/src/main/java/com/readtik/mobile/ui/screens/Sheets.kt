@@ -198,6 +198,57 @@ private fun TtsSettingsPane(state: UiState, vm: AppViewModel) {
     ToggleRow("Leer shares", t.readShares) { vm.updateTts { it.copy(readShares = t.readShares.not()) } }
     ToggleRow("Ignorar comandos ! /", t.ignoreCommands) { vm.updateTts { it.copy(ignoreCommands = t.ignoreCommands.not()) } }
     ToggleRow("Filtro de palabras (PRO)", t.filterEnabled) { vm.updateTts { it.copy(filterEnabled = t.filterEnabled.not()) } }
+    var engineMenu by remember { mutableStateOf(false) }
+    val engines = remember(Unit) { vm.ttsEngine.availableEngines() }
+    Text("Motor de voz (sistema)", color = BrandMuted, fontSize = 12.sp)
+    Box {
+        GhostButton(
+            engines.find { it.packageName == t.enginePackage }?.label
+                ?: "Predeterminado del dispositivo",
+        ) { engineMenu = true }
+        DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
+            DropdownMenuItem(
+                text = { Text("Predeterminado del dispositivo") },
+                onClick = {
+                    engineMenu = false
+                    vm.updateTts { it.copy(enginePackage = "", voiceName = "") }
+                },
+            )
+            engines.forEach { eng ->
+                DropdownMenuItem(
+                    text = { Text(eng.label) },
+                    onClick = {
+                        engineMenu = false
+                        vm.updateTts { it.copy(enginePackage = eng.packageName, voiceName = "") }
+                    },
+                )
+            }
+        }
+    }
+    var voiceMenu by remember { mutableStateOf(false) }
+    val voices = remember(t.enginePackage, t.voiceName) { vm.ttsEngine.availableVoices() }
+    Text("Voz del sintetizador", color = BrandMuted, fontSize = 12.sp)
+    Box {
+        GhostButton(t.voiceName.ifBlank { "Automática (español)" }) { voiceMenu = true }
+        DropdownMenu(expanded = voiceMenu, onDismissRequest = { voiceMenu = false }) {
+            DropdownMenuItem(
+                text = { Text("Automática (español)") },
+                onClick = {
+                    voiceMenu = false
+                    vm.updateTts { it.copy(voiceName = "") }
+                },
+            )
+            voices.forEach { voice ->
+                DropdownMenuItem(
+                    text = { Text("${voice.name} (${voice.locale})") },
+                    onClick = {
+                        voiceMenu = false
+                        vm.updateTts { it.copy(voiceName = voice.name) }
+                    },
+                )
+            }
+        }
+    }
     Text("Efecto de voz", color = BrandMuted, fontSize = 12.sp)
     ChipWrap {
         Catalog.voiceEffects.forEach { effect ->

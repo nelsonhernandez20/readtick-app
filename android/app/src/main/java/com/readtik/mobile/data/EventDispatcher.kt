@@ -2,6 +2,7 @@ package com.readtik.mobile.data
 
 import com.readtik.mobile.audio.SoundEngine
 import com.readtik.mobile.audio.TtsEngine
+import java.util.ArrayDeque
 
 class EventDispatcher(
     private val tts: TtsEngine,
@@ -20,6 +21,7 @@ class EventDispatcher(
         }
     var isPro: Boolean = false
     var lastLikeMilestone: Int = 0
+    private val lastChatSpoken = ArrayDeque<Pair<String, String>>(2)
 
     data class DispatchResult(
         val stats: LiveStats? = null,
@@ -52,14 +54,21 @@ class EventDispatcher(
                 return DispatchResult()
             }
             "gift" -> {
-                playGift(event)
-                speakGift(event)
+                val announce = shouldAnnounceGift(event)
+                if (announce) {
+                    playGift(event)
+                    speakGift(event)
+                }
                 return DispatchResult(
-                    stats = current.copy(
-                        giftsCount = current.giftsCount + 1,
-                        diamonds = current.diamonds + event.diamondCount.coerceAtLeast(1),
-                    ),
-                    alert = event,
+                    stats = if (announce) {
+                        current.copy(
+                            giftsCount = current.giftsCount + 1,
+                            diamonds = current.diamonds + event.diamondCount.coerceAtLeast(1),
+                        )
+                    } else {
+                        current
+                    },
+                    alert = if (announce) event else null,
                 )
             }
             "like" -> {
@@ -113,6 +122,23 @@ class EventDispatcher(
             formatted = formatted.take(ttsSettings.maxCommentLength) + "..."
         }
         tts.speak(formatted, bypassDisabled = event.isSimulated)
+        rememberChatLine(event.id, formatted)
+    }
+
+    fun replayLastChats() {
+        lastChatSpoken.forEach { (_, line) -> tts.speak(line) }
+    }
+
+    fun clearChatReplayBuffer() {
+        lastChatSpoken.clear()
+    }
+
+    private fun rememberChatLine(id: String, line: String) {
+        if (id.isBlank() || lastChatSpoken.any { it.first == id }) return
+        if (lastChatSpoken.size >= 2) {
+            lastChatSpoken.removeFirst()
+        }
+        lastChatSpoken.addLast(id to line)
     }
 
     private fun playGift(event: LiveEvent) {

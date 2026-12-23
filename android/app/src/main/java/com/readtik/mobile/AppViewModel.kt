@@ -285,9 +285,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun onDisconnected() {
         ttsEngine.stop()
         soundEngine.stopAll()
+        dispatcher.clearChatReplayBuffer()
         _ui.update {
             it.copy(connection = ConnectionState(ConnectionStatus.DISCONNECTED, "Desconectado.", it.connection.username))
         }
+    }
+
+    fun onAppForeground() {
+        val state = _ui.value
+        if (state.connection.status != ConnectionStatus.CONNECTED) return
+        ttsEngine.stop()
+        if (state.tts.enabled) {
+            dispatcher.replayLastChats()
+        } else {
+            dispatcher.clearChatReplayBuffer()
+        }
+        ttsEngine.recoverStuckQueue()
     }
 
     fun onLiveEvent(event: LiveEvent) {
@@ -326,6 +339,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         dispatcher.soundSettings = next
         store.saveSounds(next)
         _ui.update { it.copy(sounds = next) }
+    }
+
+    fun cycleEffectsMode() {
+        val state = _ui.value
+        val mode = Catalog.nextEffectsMode(state.tts.enabled, state.sounds.enabled)
+        val (ttsOn, soundsOn) = Catalog.flagsFrom(mode)
+        updateTts { it.copy(enabled = ttsOn) }
+        updateSounds { it.copy(enabled = soundsOn) }
     }
 
     fun applyVoiceEffect(id: String) {

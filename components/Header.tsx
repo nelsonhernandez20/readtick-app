@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Volume2,
-  VolumeX,
   Mic,
   MicOff,
   Settings,
@@ -15,16 +14,20 @@ import {
   CreditCard,
   Sparkles,
   Smartphone,
+  Waves,
 } from 'lucide-react';
+import {
+  effectsModeFromFlags,
+  labelForEffectsMode,
+} from '@/lib/effectsMode';
 import { StatusEvent } from '@/types/tiktok';
 import { createClient, isSupabaseConfigured } from '@/utils/supabase/client';
 
 interface HeaderProps {
   status: StatusEvent['status'];
   ttsEnabled: boolean;
-  onToggleTTS: () => void;
   soundsEnabled: boolean;
-  onToggleSounds: () => void;
+  onCycleEffects: () => void;
   onOpenSettings: () => void;
   onOpenSimulator: () => void;
   username: string;
@@ -42,9 +45,8 @@ interface HeaderProps {
 export default function Header({
   status,
   ttsEnabled,
-  onToggleTTS,
   soundsEnabled,
-  onToggleSounds,
+  onCycleEffects,
   onOpenSettings,
   onOpenSimulator,
   username,
@@ -166,30 +168,27 @@ export default function Header({
 
         {/* Action Buttons */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {/* Quick Sound Toggle */}
           <button
-            onClick={onToggleSounds}
-            title={soundsEnabled ? 'Silenciar sonidos de alerta' : 'Activar sonidos de alerta'}
-            className={`p-2 rounded-lg transition-colors border shrink-0 ${
-              soundsEnabled
+            onClick={onCycleEffects}
+            title="Efectos y comentarios: toca para cambiar voz, sonido o ambos"
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg transition-colors border shrink-0 max-w-[9.5rem] ${
+              ttsEnabled || soundsEnabled
                 ? 'bg-[#191A23] text-[#B9FF66] border-[#B9FF66]/40 hover:bg-[#B9FF66]/10'
                 : 'bg-rose-950/40 text-rose-400 border-rose-800/40 hover:bg-rose-900/30'
             }`}
           >
-            {soundsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-
-          {/* Quick TTS Toggle */}
-          <button
-            onClick={onToggleTTS}
-            title={ttsEnabled ? 'Desactivar voz TTS' : 'Activar voz TTS'}
-            className={`p-2 rounded-lg transition-colors border shrink-0 ${
-              ttsEnabled
-                ? 'bg-[#191A23] text-[#B9FF66] border-[#B9FF66]/40 hover:bg-[#B9FF66]/10'
-                : 'bg-rose-950/40 text-rose-400 border-rose-800/40 hover:bg-rose-900/30'
-            }`}
-          >
-            {ttsEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            {ttsEnabled ? (
+              <Mic className="w-4 h-4 shrink-0" />
+            ) : (
+              <MicOff className="w-4 h-4 shrink-0" />
+            )}
+            {soundsEnabled ? (
+              <Volume2 className="w-4 h-4 shrink-0 hidden sm:block" />
+            ) : null}
+            <Waves className="w-4 h-4 shrink-0 sm:hidden" />
+            <span className="text-[10px] font-bold truncate leading-tight">
+              {labelForEffectsMode(effectsModeFromFlags(ttsEnabled, soundsEnabled))}
+            </span>
           </button>
 
           {/* Test / Simulator Trigger */}

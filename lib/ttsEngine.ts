@@ -150,6 +150,8 @@ class TTSEngine {
   private voices: SpeechSynthesisVoice[] = [];
   private activeUtterance: SpeechSynthesisUtterance | null = null;
   private watchdogTimer: NodeJS.Timeout | null = null;
+  private startWatchdogTimer: NodeJS.Timeout | null = null;
+  private resumeKeepAliveTimer: NodeJS.Timeout | null = null;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -209,6 +211,52 @@ class TTSEngine {
     }
   }
 
+  private syncResumeKeepAlive(): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const busy = this.isSpeaking || this.queue.length > 0;
+    if (!busy) {
+      if (this.resumeKeepAliveTimer) {
+        clearInterval(this.resumeKeepAliveTimer);
+        this.resumeKeepAliveTimer = null;
+      }
+      return;
+    }
+    if (this.resumeKeepAliveTimer) return;
+    this.resumeKeepAliveTimer = setInterval(() => {
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch {
+        // ignore
+      }
+    }, 4000);
+  }
+
+  private clearStartWatchdog(): void {
+    if (this.startWatchdogTimer) {
+      clearTimeout(this.startWatchdogTimer);
+      this.startWatchdogTimer = null;
+    }
+  }
+
+  public recoverStuckQueue(): void {
+    this.isSpeaking = false;
+    if (this.watchdogTimer) {
+      clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+    this.clearStartWatchdog();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    this.processQueue();
+  }
+
   public speak(text: string, forcePriority: boolean = false, bypassDisabled: boolean = false): void {
     if ((!this.settings.enabled && !bypassDisabled) || !text.trim()) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -225,6 +273,7 @@ class TTSEngine {
     }
 
     this.processQueue();
+    this.syncResumeKeepAlive();
   }
 
   private processQueue(): void {
@@ -304,12 +353,15 @@ class TTSEngine {
         clearTimeout(this.watchdogTimer);
         this.watchdogTimer = null;
       }
+      this.clearStartWatchdog();
       retainedUtterances.delete(utterance);
       this.isSpeaking = false;
       this.activeUtterance = null;
+      this.syncResumeKeepAlive();
     };
 
     utterance.onstart = () => {
+      this.clearStartWatchdog();
       if (window.speechSynthesis.paused) {
         try {
           window.speechSynthesis.resume();
@@ -327,8 +379,8 @@ class TTSEngine {
       cleanup();
       if (e.error !== 'canceled' && e.error !== 'interrupted') {
         console.warn('TTS Warning / Error:', e.error);
-        setTimeout(() => this.processQueue(), 100);
       }
+      setTimeout(() => this.processQueue(), 100);
     };
 
     // Watchdog de seguridad (máximo 8s por frase para evitar que un bug de Chrome congele la cola)
@@ -344,6 +396,18 @@ class TTSEngine {
       }
     }, 8000);
 
+    this.clearStartWatchdog();
+    this.startWatchdogTimer = setTimeout(() => {
+      if (this.isSpeaking) {
+        console.warn('TTS never started; skipping stuck utterance.');
+        cleanup();
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+        setTimeout(() => this.processQueue(), 50);
+      }
+    }, 2500);
+
     try {
       window.speechSynthesis.speak(utterance);
       if (window.speechSynthesis.paused) {
@@ -354,6 +418,7 @@ class TTSEngine {
       cleanup();
       this.processQueue();
     }
+    this.syncResumeKeepAlive();
   }
 
   public stop(): void {
@@ -361,6 +426,11 @@ class TTSEngine {
     if (this.watchdogTimer) {
       clearTimeout(this.watchdogTimer);
       this.watchdogTimer = null;
+    }
+    this.clearStartWatchdog();
+    if (this.resumeKeepAliveTimer) {
+      clearInterval(this.resumeKeepAliveTimer);
+      this.resumeKeepAliveTimer = null;
     }
     retainedUtterances.clear();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {

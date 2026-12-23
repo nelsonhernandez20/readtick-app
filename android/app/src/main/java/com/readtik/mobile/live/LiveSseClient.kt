@@ -1,5 +1,7 @@
 package com.readtik.mobile.live
 
+import android.os.Handler
+import android.os.Looper
 import com.readtik.mobile.BuildConfig
 import com.readtik.mobile.data.LiveEvent
 import kotlinx.coroutines.channels.awaitClose
@@ -19,6 +21,8 @@ import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class LiveSseClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -29,38 +33,86 @@ class LiveSseClient(
         .build(),
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val main = Handler(Looper.getMainLooper())
     private var source: EventSource? = null
+    private val closed = AtomicBoolean(false)
+    private val retryAttempt = AtomicInteger(0)
 
     fun connect(username: String): Flow<LiveEvent> = callbackFlow {
-        disconnect()
-        val url = "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/tiktok/stream?username=${java.net.URLEncoder.encode(username, "UTF-8")}"
-        val request = Request.Builder().url(url).header("Accept", "text/event-stream").build()
+        closed.set(false)
+        retryAttempt.set(0)
         val factory = EventSources.createFactory(client)
-        source = factory.newEventSource(request, object : EventSourceListener() {
-            override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                parse(data)?.let { trySend(it) }
-            }
+        val url =
+            "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/tiktok/stream?username=${java.net.URLEncoder.encode(username, "UTF-8")}"
+        val request = Request.Builder().url(url).header("Accept", "text/event-stream").build()
 
-            override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                trySend(
-                    LiveEvent(
-                        type = "status",
-                        status = "error",
-                        message = "Conexión perdida con el servidor. Reintentando...",
-                    ),
-                )
-            }
-        })
-        awaitClose { disconnect() }
+        lateinit var openConnection: () -> Unit
+
+        val scheduleReconnect: () -> Unit = scheduleReconnect@{
+            if (closed.get()) return@scheduleReconnect
+            source?.cancel()
+            val attempt = retryAttempt.incrementAndGet().coerceAtMost(12)
+            val delayMs = (1000L * attempt).coerceAtMost(12_000L)
+            main.postDelayed({
+                if (closed.get()) return@postDelayed
+                openConnection()
+            }, delayMs)
+        }
+
+        openConnection = openConnection@{
+            if (closed.get()) return@openConnection
+            source?.cancel()
+            source = factory.newEventSource(
+                request,
+                object : EventSourceListener() {
+                    override fun onOpen(eventSource: EventSource, response: Response) {
+                        retryAttempt.set(0)
+                    }
+
+                    override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
+                        parse(data)?.let { trySend(it) }
+                    }
+
+                    override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
+                        trySend(
+                            LiveEvent(
+                                type = "status",
+                                status = "error",
+                                message = "Conexión perdida con el servidor. Reintentando...",
+                            ),
+                        )
+                        scheduleReconnect()
+                    }
+
+                    override fun onClosed(eventSource: EventSource) {
+                        if (!closed.get()) scheduleReconnect()
+                    }
+                },
+            )
+        }
+
+        openConnection()
+
+        awaitClose {
+            closed.set(true)
+            main.removeCallbacksAndMessages(null)
+            source?.cancel()
+            source = null
+        }
     }
 
     fun disconnect(username: String? = null) {
+        closed.set(true)
+        main.removeCallbacksAndMessages(null)
         source?.cancel()
         source = null
         if (!username.isNullOrBlank()) {
-            val url = "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/tiktok/stream?username=${java.net.URLEncoder.encode(username, "UTF-8")}"
+            val url =
+                "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/tiktok/stream?username=${java.net.URLEncoder.encode(username, "UTF-8")}"
             runCatching {
-                client.newCall(Request.Builder().url(url).post(okhttp3.RequestBody.create(null, ByteArray(0))).build()).execute().close()
+                client.newCall(
+                    Request.Builder().url(url).post(okhttp3.RequestBody.create(null, ByteArray(0))).build(),
+                ).execute().close()
             }
         }
     }
@@ -72,6 +124,7 @@ class LiveSseClient(
             fun int(key: String) = obj[key]?.jsonPrimitive?.intOrNull ?: 0
             fun long(key: String) = obj[key]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
             fun bool(key: String) = obj[key]?.jsonPrimitive?.booleanOrNull ?: false
+            val giftType = obj["giftType"]?.jsonPrimitive?.intOrNull ?: -1
             LiveEvent(
                 type = str("type"),
                 id = str("id").ifBlank { "ev-${long("timestamp")}" },
@@ -85,7 +138,8 @@ class LiveSseClient(
                 giftName = str("giftName"),
                 diamondCount = int("diamondCount"),
                 repeatCount = int("repeatCount").coerceAtLeast(1),
-                repeatEnd = obj["repeatEnd"]?.jsonPrimitive?.booleanOrNull ?: true,
+                giftType = giftType,
+                repeatEnd = obj["repeatEnd"]?.jsonPrimitive?.booleanOrNull ?: (giftType != 1),
                 likeCount = int("likeCount"),
                 totalLikeCount = int("totalLikeCount"),
                 viewerCount = int("viewerCount"),

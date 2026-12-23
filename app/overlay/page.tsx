@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { Gift, UserPlus, Share2, Gem } from 'lucide-react';
 import { TikTokLiveEvent, GiftEvent, FollowEvent, ShareEvent } from '@/types/tiktok';
+import { shouldAnnounceGift } from '@/lib/giftAnnounce';
 import { audioEngine } from '@/lib/audioEngine';
 import { ttsEngine } from '@/lib/ttsEngine';
 
@@ -67,6 +68,9 @@ function OverlayContent() {
 
         if (data.type === 'gift') {
           const gift = data as GiftEvent;
+          if (!shouldAnnounceGift(gift)) {
+            return;
+          }
           setCurrentAlert(gift);
           if (enableSounds) {
             audioEngine.playSound(gift.diamondCount >= 100 ? 'fanfare' : 'coin', 0.9);

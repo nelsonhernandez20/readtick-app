@@ -1,5 +1,6 @@
 import { Download, Shield, Bell, Battery } from 'lucide-react';
 import AndroidDownloadCard from '@/components/AndroidDownloadCard';
+import ReleaseNotesCard from '@/components/ReleaseNotesCard';
 import { ANDROID_APK } from '@/lib/androidApp';
 
 export const metadata = {
@@ -21,6 +22,8 @@ export default function DescargarPage() {
         </div>
 
         <AndroidDownloadCard />
+
+        <ReleaseNotesCard defaultOpen />
 
         <ol className="bg-[#14151D] border border-[#292A36] rounded-2xl p-4 space-y-3 text-xs text-slate-300">
           <li className="flex gap-3">

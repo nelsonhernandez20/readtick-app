@@ -13,47 +13,94 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
+data class TtsEngineInfo(val packageName: String, val label: String)
+
 class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private var tts: TextToSpeech? = TextToSpeech(appContext, this)
+    private var tts: TextToSpeech? = null
+    private var activeEnginePackage: String? = null
     private val queue = ConcurrentLinkedQueue<String>()
     @Volatile private var speaking = false
     @Volatile private var ready = false
     @Volatile var settings: TtsSettings = TtsSettings()
+        set(value) {
+            val engineChanged = field.enginePackage != value.enginePackage
+            field = value
+            if (engineChanged) {
+                recreateEngine(value.enginePackage.ifBlank { null })
+            }
+        }
+
+    private var pendingStartWatchdog: Runnable? = null
+    private var pendingEndWatchdog: Runnable? = null
+    private var consecutiveFailures = 0
+
+    init {
+        recreateEngine(null)
+    }
+
+    fun availableEngines(): List<TtsEngineInfo> {
+        val engine = tts ?: return emptyList()
+        return engine.engines.orEmpty().mapNotNull { info ->
+            val pkg = info.name ?: return@mapNotNull null
+            TtsEngineInfo(pkg, info.label?.toString() ?: pkg)
+        }.distinctBy { it.packageName }
+    }
+
+    fun availableVoices(): List<Voice> {
+        return tts?.voices?.toList().orEmpty().sortedWith(
+            compareBy<Voice> { !it.locale.language.startsWith("es") }.thenBy { it.name },
+        )
+    }
 
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS
+        if (!ready) {
+            consecutiveFailures++
+            if (consecutiveFailures >= 2) {
+                main.postDelayed({ recreateEngine(activeEnginePackage) }, 500)
+            }
+            return
+        }
+        consecutiveFailures = 0
         tts?.let { engine ->
             engine.language = Locale("es", "ES")
             engine.setAudioAttributes(BackgroundPlaybackKeeper.mediaAttrs())
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
+                    cancelWatchdogs()
                     speaking = true
                 }
 
                 override fun onDone(utteranceId: String?) {
+                    cancelWatchdogs()
                     speaking = false
                     processQueue()
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    speaking = false
-                    processQueue()
+                    onUtteranceFailed()
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    speaking = false
-                    processQueue()
+                    onUtteranceFailed()
                 }
             })
         }
         processQueue()
     }
 
-    fun availableVoices(): List<Voice> {
-        return tts?.voices?.toList().orEmpty().sortedBy { it.name }
+    private fun onUtteranceFailed() {
+        cancelWatchdogs()
+        speaking = false
+        consecutiveFailures++
+        if (consecutiveFailures >= 3) {
+            consecutiveFailures = 0
+            recreateEngine(activeEnginePackage)
+        }
+        processQueue()
     }
 
     fun speak(text: String, forcePriority: Boolean = false, bypassDisabled: Boolean = false) {
@@ -72,6 +119,7 @@ class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
 
     fun stop() {
         queue.clear()
+        cancelWatchdogs()
         speaking = false
         main.post { tts?.stop() }
     }
@@ -82,6 +130,33 @@ class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
             tts?.shutdown()
             tts = null
             ready = false
+            activeEnginePackage = null
+        }
+    }
+
+    fun recoverStuckQueue() {
+        cancelWatchdogs()
+        speaking = false
+        main.post {
+            tts?.stop()
+            processQueue()
+        }
+    }
+
+    private fun recreateEngine(packageName: String?) {
+        ready = false
+        speaking = false
+        cancelWatchdogs()
+        val prev = tts
+        main.post {
+            prev?.shutdown()
+            tts = null
+            activeEnginePackage = packageName
+            tts = if (packageName.isNullOrBlank()) {
+                TextToSpeech(appContext, this@TtsEngine)
+            } else {
+                TextToSpeech(appContext, this@TtsEngine, packageName)
+            }
         }
     }
 
@@ -90,14 +165,43 @@ class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
             if (!ready || speaking) return@post
             val next = queue.poll() ?: return@post
             val engine = tts ?: return@post
-            speaking = true
             applyVoice(engine)
             val params = Bundle().apply {
                 putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, settings.volume.coerceIn(0.1f, 1f))
                 putString(TextToSpeech.Engine.KEY_PARAM_STREAM, android.media.AudioManager.STREAM_MUSIC.toString())
             }
-            engine.speak(next, TextToSpeech.QUEUE_FLUSH, params, UUID.randomUUID().toString())
+            val utteranceId = UUID.randomUUID().toString()
+            val result = engine.speak(next, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+            if (result == TextToSpeech.ERROR) {
+                onUtteranceFailed()
+                return@post
+            }
+            speaking = true
+            scheduleWatchdogs()
         }
+    }
+
+    private fun scheduleWatchdogs() {
+        cancelWatchdogs()
+        pendingStartWatchdog = Runnable {
+            if (speaking && ready) {
+                main.post { tts?.stop() }
+                onUtteranceFailed()
+            }
+        }.also { main.postDelayed(it, 2_500) }
+        pendingEndWatchdog = Runnable {
+            if (speaking) {
+                main.post { tts?.stop() }
+                onUtteranceFailed()
+            }
+        }.also { main.postDelayed(it, 12_000) }
+    }
+
+    private fun cancelWatchdogs() {
+        pendingStartWatchdog?.let { main.removeCallbacks(it) }
+        pendingEndWatchdog?.let { main.removeCallbacks(it) }
+        pendingStartWatchdog = null
+        pendingEndWatchdog = null
     }
 
     private fun applyVoice(engine: TextToSpeech) {

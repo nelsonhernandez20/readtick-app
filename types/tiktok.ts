@@ -27,6 +27,7 @@ export interface GiftEvent {
   diamondCount: number;
   repeatCount: number;
   repeatEnd: boolean;
+  giftType?: number;
   giftPictureUrl?: string;
   timestamp: number;
 }

@@ -11,6 +11,7 @@ import SettingsModal from '@/components/SettingsModal';
 import SimulatorDrawer from '@/components/SimulatorDrawer';
 import ProModal from '@/components/ProModal';
 import AndroidDownloadCard from '@/components/AndroidDownloadCard';
+import ReleaseNotesCard from '@/components/ReleaseNotesCard';
 import { TikTokLiveEvent, GiftEvent, FollowEvent, ShareEvent, TTSSettings, SoundSettings, StatusEvent, CustomGiftSoundRule } from '@/types/tiktok';
 import { audioEngine } from '@/lib/audioEngine';
 import { ttsEngine, DEFAULT_TTS_SETTINGS, containsBannedWord } from '@/lib/ttsEngine';
@@ -21,6 +22,8 @@ import {
   checkUserSubscription,
   SubscriptionInfo,
 } from '@/lib/subscription';
+import { flagsFromEffectsMode, nextEffectsMode } from '@/lib/effectsMode';
+import { shouldAnnounceGift } from '@/lib/giftAnnounce';
 
 export default function ReadTikApp() {
   const [username, setUsername] = useState<string>('');
@@ -60,6 +63,10 @@ export default function ReadTikApp() {
   const eventSourceRef = useRef<EventSource | null>(null);
   const isConnectingOrConnectedRef = useRef<boolean>(false);
   const lastLikeMilestoneRef = useRef<number>(0);
+  const lastChatTtsRef = useRef<Array<{ id: string; text: string }>>([]);
+  const sseReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const usernameRef = useRef(username);
+  usernameRef.current = username;
 
   // Load saved settings from localStorage
   useEffect(() => {
@@ -261,6 +268,10 @@ export default function ReadTikApp() {
           }
 
           triggerTTS(formatted, false, isSim);
+          if (!lastChatTtsRef.current.some((c) => c.id === ev.id)) {
+            const next = [...lastChatTtsRef.current, { id: ev.id, text: formatted }];
+            lastChatTtsRef.current = next.slice(-2);
+          }
         }
         return;
       }
@@ -268,6 +279,10 @@ export default function ReadTikApp() {
       // 4. Gift Event -> Sound + TTS + Banner
       if (ev.type === 'gift') {
         const gift = ev as GiftEvent;
+        const announceGift = isSim || shouldAnnounceGift(gift);
+        if (!announceGift) {
+          return;
+        }
         setGiftsCount((g) => g + 1);
         setDiamonds((d) => d + (gift.diamondCount || 1));
         setLastAlert(gift);
@@ -431,6 +446,64 @@ export default function ReadTikApp() {
     [ttsSettings, soundSettings, likes, triggerTTS, subscription.isPro]
   );
 
+  const openEventSource = useCallback(
+    (clean: string) => {
+      if (eventSourceRef.current) {
+        const old = eventSourceRef.current;
+        eventSourceRef.current = null;
+        old.onmessage = null;
+        old.onerror = null;
+        old.onopen = null;
+        try {
+          old.close();
+        } catch {
+          // ignore
+        }
+      }
+
+      const es = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`);
+      eventSourceRef.current = es;
+
+      es.onopen = () => {
+        if (!isConnectingOrConnectedRef.current) return;
+        setStatus('connected');
+        setStatusMessage(`Conectado con @${clean}`);
+        if (sseReconnectTimerRef.current) {
+          clearTimeout(sseReconnectTimerRef.current);
+          sseReconnectTimerRef.current = null;
+        }
+      };
+
+      es.onmessage = (event) => {
+        if (!isConnectingOrConnectedRef.current) return;
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'status' && data.status === 'connected') {
+            setStatus('connected');
+            if (data.message) setStatusMessage(data.message);
+          }
+          handleIncomingEvent(data);
+        } catch (err) {
+          console.error('Error parsing SSE payload:', err);
+        }
+      };
+
+      es.onerror = () => {
+        if (!isConnectingOrConnectedRef.current) return;
+        setStatus('error');
+        setStatusMessage('Conexión perdida con el servidor. Reintentando...');
+        if (sseReconnectTimerRef.current) return;
+        sseReconnectTimerRef.current = setTimeout(() => {
+          sseReconnectTimerRef.current = null;
+          if (!isConnectingOrConnectedRef.current) return;
+          const user = usernameRef.current.trim().replace(/^@/, '');
+          if (user) openEventSource(user);
+        }, 3500);
+      };
+    },
+    [handleIncomingEvent]
+  );
+
   // Connect to live stream via SSE
   const connectToStream = (targetUser: string) => {
     disconnectStream();
@@ -442,33 +515,18 @@ export default function ReadTikApp() {
     setStatus('connecting');
     setStatusMessage(`Conectando con @${clean}...`);
 
-    // Initialize/unlock audio context as part of user gesture
     audioEngine.init();
     ttsEngine.unlockTTS();
-
-    const es = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`);
-    eventSourceRef.current = es;
-
-    es.onmessage = (event) => {
-      if (!isConnectingOrConnectedRef.current) return;
-      try {
-        const data = JSON.parse(event.data);
-        handleIncomingEvent(data);
-      } catch (err) {
-        console.error('Error parsing SSE payload:', err);
-      }
-    };
-
-    es.onerror = () => {
-      // Only react to errors if we haven't manually disconnected!
-      if (!isConnectingOrConnectedRef.current) return;
-      setStatus('error');
-      setStatusMessage('Conexión perdida con el servidor. Reintentando...');
-    };
+    openEventSource(clean);
   };
 
   const disconnectStream = () => {
+    if (sseReconnectTimerRef.current) {
+      clearTimeout(sseReconnectTimerRef.current);
+      sseReconnectTimerRef.current = null;
+    }
     isConnectingOrConnectedRef.current = false;
+    lastChatTtsRef.current = [];
     const currentTarget = (username || '').trim().replace(/^@/, '');
     if (currentTarget) {
       fetch(`/api/tiktok/stream?username=${encodeURIComponent(currentTarget)}`, {
@@ -493,6 +551,25 @@ export default function ReadTikApp() {
     ttsEngine.stop();
     audioEngine.stopAll();
   };
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        ttsEngine.stop();
+        return;
+      }
+      if (!isConnectingOrConnectedRef.current) return;
+      ttsEngine.stop();
+      if (!ttsSettings.enabled) {
+        lastChatTtsRef.current = [];
+        return;
+      }
+      lastChatTtsRef.current.forEach((line) => ttsEngine.speak(line.text));
+      ttsEngine.recoverStuckQueue();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [ttsSettings.enabled]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -523,9 +600,13 @@ export default function ReadTikApp() {
       <Header
         status={status}
         ttsEnabled={ttsSettings.enabled}
-        onToggleTTS={() => handleUpdateTTS({ enabled: !ttsSettings.enabled })}
         soundsEnabled={soundSettings.enabled}
-        onToggleSounds={() => handleUpdateSounds({ enabled: !soundSettings.enabled })}
+        onCycleEffects={() => {
+          const mode = nextEffectsMode(ttsSettings.enabled, soundSettings.enabled);
+          const { ttsOn, soundsOn } = flagsFromEffectsMode(mode);
+          handleUpdateTTS({ enabled: ttsOn });
+          handleUpdateSounds({ enabled: soundsOn });
+        }}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenSimulator={() => setIsSimulatorOpen(true)}
         username={username}
@@ -550,6 +631,8 @@ export default function ReadTikApp() {
         />
 
         <AndroidDownloadCard compact />
+
+        <ReleaseNotesCard compact defaultOpen={false} />
 
         {/* Banner para usuarios sin PRO hacia la zona de pagos */}
         {!subscription.isPro && (

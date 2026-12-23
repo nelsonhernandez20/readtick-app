@@ -10,6 +10,7 @@ enum class ConnectionStatus {
 @Serializable
 data class TtsSettings(
     val enabled: Boolean = true,
+    val enginePackage: String = "",
     val voiceName: String = "",
     val rate: Float = 1.1f,
     val pitch: Float = 1.0f,
@@ -95,6 +96,7 @@ data class LiveEvent(
     val diamondCount: Int = 0,
     val repeatCount: Int = 1,
     val repeatEnd: Boolean = true,
+    val giftType: Int = -1,
     val likeCount: Int = 0,
     val totalLikeCount: Int = 0,
     val viewerCount: Int = 0,
@@ -128,7 +130,36 @@ data class VoiceEffect(
     val isPro: Boolean,
 )
 
+enum class EffectsMode { BOTH, VOICE, SOUND, OFF }
+
 object Catalog {
+    fun effectsModeFrom(ttsOn: Boolean, soundsOn: Boolean): EffectsMode = when {
+        ttsOn && soundsOn -> EffectsMode.BOTH
+        ttsOn -> EffectsMode.VOICE
+        soundsOn -> EffectsMode.SOUND
+        else -> EffectsMode.OFF
+    }
+
+    fun nextEffectsMode(ttsOn: Boolean, soundsOn: Boolean): EffectsMode {
+        val order = listOf(EffectsMode.BOTH, EffectsMode.VOICE, EffectsMode.SOUND, EffectsMode.OFF)
+        val idx = order.indexOf(effectsModeFrom(ttsOn, soundsOn))
+        return order[(idx + 1) % order.size]
+    }
+
+    fun effectsLabel(mode: EffectsMode): String = when (mode) {
+        EffectsMode.BOTH -> "Voz + sonido"
+        EffectsMode.VOICE -> "Solo voz"
+        EffectsMode.SOUND -> "Solo sonido"
+        EffectsMode.OFF -> "Efectos off"
+    }
+
+    fun flagsFrom(mode: EffectsMode): Pair<Boolean, Boolean> = when (mode) {
+        EffectsMode.BOTH -> true to true
+        EffectsMode.VOICE -> true to false
+        EffectsMode.SOUND -> false to true
+        EffectsMode.OFF -> false to false
+    }
+
     val voiceEffects = listOf(
         VoiceEffect("normal", "Normal", "Voz natural y estándar", 1.0f, 1.1f, false),
         VoiceEffect("ardilla", "Ardilla / Helio", "Tono ultra chillón, agudo y súper rápido", 2.0f, 1.6f, true),

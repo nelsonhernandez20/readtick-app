@@ -351,11 +351,12 @@ export async function GET(req: NextRequest) {
           const giftName = data.giftName || data.giftDetails?.giftName || data.extendedGiftInfo?.name || data.gift?.name || 'Regalo';
           const diamondUnit = data.diamondCount ?? data.giftDetails?.diamondCount ?? data.extendedGiftInfo?.diamond_count ?? data.gift?.diamond_count ?? 1;
           const repeatCount = data.repeatCount || data.gift?.repeat_count || 1;
+          const giftType = data.giftType ?? data.giftDetails?.giftType ?? data.gift?.gift_type;
           const giftPictureUrl = data.giftPictureUrl || data.giftDetails?.giftImage?.url?.[0] || data.extendedGiftInfo?.image?.url_list?.[0] || data.gift?.picture_url;
 
           sendEvent({
             type: 'gift',
-            id: `${data.msgId || Date.now()}-${data.giftId || 'gift'}`,
+            id: `${data.msgId || Date.now()}-${data.giftId || 'gift'}-r${repeatCount}-${data.repeatEnd ? 'end' : 'tick'}`,
             uniqueId: data.uniqueId || data.user?.displayId || 'anónimo',
             nickname: data.nickname || data.user?.nickname || data.uniqueId || 'Anónimo',
             profilePictureUrl: data.profilePictureUrl || data.userDetails?.profilePictureUrls,
@@ -363,7 +364,13 @@ export async function GET(req: NextRequest) {
             giftName,
             diamondCount: diamondUnit * repeatCount,
             repeatCount,
-            repeatEnd: data.repeatEnd !== false,
+            repeatEnd:
+              data.repeatEnd != null
+                ? Boolean(data.repeatEnd)
+                : typeof giftType === 'number'
+                  ? giftType !== 1
+                  : true,
+            giftType: typeof giftType === 'number' ? giftType : undefined,
             giftPictureUrl,
             timestamp: Date.now(),
           });

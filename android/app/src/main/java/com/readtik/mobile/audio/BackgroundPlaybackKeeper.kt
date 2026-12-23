@@ -62,7 +62,15 @@ class BackgroundPlaybackKeeper(context: Context) {
                 .setAudioAttributes(attrs)
                 .setAcceptsDelayedFocusGain(true)
                 .setWillPauseWhenDucked(false)
-                .setOnAudioFocusChangeListener { }
+                .setOnAudioFocusChangeListener { focus ->
+                    if (
+                        focus == AudioManager.AUDIOFOCUS_LOSS ||
+                        focus == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+                        focus == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+                    ) {
+                        requestSharedFocus()
+                    }
+                }
                 .build()
             focusRequest = request
             audioManager.requestAudioFocus(request)

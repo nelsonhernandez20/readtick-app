@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.readtik.mobile.AppViewModel
 import com.readtik.mobile.UiState
+import com.readtik.mobile.data.Catalog
 import com.readtik.mobile.data.ConnectionStatus
 import com.readtik.mobile.data.LiveEvent
 import com.readtik.mobile.ui.components.GhostButton
@@ -137,11 +138,8 @@ private fun TopBar(state: UiState, vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CompactToggle(state.sounds.enabled, Icons.Default.VolumeUp, Icons.Default.VolumeOff, "Sonido") {
-                vm.updateSounds { it.copy(enabled = !it.enabled) }
-            }
-            CompactToggle(state.tts.enabled, Icons.Default.Mic, Icons.Default.MicOff, "Voz") {
-                vm.updateTts { it.copy(enabled = !it.enabled) }
+            EffectsCycleChip(state.tts.enabled, state.sounds.enabled) {
+                vm.cycleEffectsMode()
             }
             GhostButton("Simular") { vm.toggleSimulator(true) }
             if (state.subscription.isPro) {
@@ -150,6 +148,36 @@ private fun TopBar(state: UiState, vm: AppViewModel) {
                 GhostButton("PRO") { vm.togglePro(true) }
             }
         }
+    }
+}
+
+@Composable
+private fun EffectsCycleChip(ttsOn: Boolean, soundsOn: Boolean, onClick: () -> Unit) {
+    val mode = Catalog.effectsModeFrom(ttsOn, soundsOn)
+    val active = mode != com.readtik.mobile.data.EffectsMode.OFF
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, if (active) BrandLime.copy(alpha = 0.4f) else BrandRose.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .background(if (active) BrandDark else BrandRose.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (ttsOn) Icons.Default.Mic else Icons.Default.MicOff,
+            null,
+            tint = if (active) BrandLime else BrandRose,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            Catalog.effectsLabel(mode),
+            color = if (active) BrandLime else BrandRose,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
