@@ -266,19 +266,29 @@ export async function exchangeSpotifyCode(
   };
 }
 
-export async function fetchSpotifyProfile(accessToken: string) {
+export async function fetchSpotifyProfile(accessToken: string): Promise<{
+  id: string;
+  display_name: string;
+  product: string;
+  /** Si /me falló pero el token OAuth sí es válido */
+  profileSkippedReason?: string;
+}> {
   const res = await fetch(`${SPOTIFY_API}/me`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   type ProfileJson = { id?: string; display_name?: string; product?: string };
   const { data: json, text } = await readJsonResponse<ProfileJson>(res);
-  if (!json) {
-    if (!res.ok) {
-      throw new Error(formatNonJsonError('Spotify perfil', res.status, text));
-    }
-    return { id: '', display_name: '', product: '' };
+  if (!res.ok || !json) {
+    const snippet = text.replace(/\s+/g, ' ').slice(0, 200);
+    return {
+      id: '',
+      display_name: '',
+      product: '',
+      profileSkippedReason:
+        snippet ||
+        (res.status ? `Perfil Spotify no disponible (HTTP ${res.status}).` : undefined),
+    };
   }
-  if (!res.ok) return { id: '', display_name: '', product: '' };
   return {
     id: json.id ?? '',
     display_name: json.display_name ?? '',

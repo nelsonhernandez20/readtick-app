@@ -71,14 +71,24 @@ export async function GET(req: NextRequest) {
       access_token: tokens.access_token,
       refresh_token: refreshToken,
       expires_in: tokens.expires_in,
-      spotify_user_id: profile.id,
-      display_name: profile.display_name,
+      spotify_user_id: profile.id || undefined,
+      display_name: profile.display_name || email.split('@')[0],
     });
-    const premium =
-      profile.product === 'premium'
-        ? ' Cuenta Premium detectada.'
-        : ' Aviso: hace falta Spotify Premium para cola en el móvil.';
-    return closeHtml(`Spotify conectado.${premium} Puedes cerrar esta ventana.`, true);
+
+    let note = '';
+    if (profile.product === 'premium') {
+      note = ' Cuenta Premium detectada.';
+    } else if (profile.profileSkippedReason) {
+      const ownerPremium = profile.profileSkippedReason.includes(
+        'premium subscription required for the owner'
+      );
+      note = ownerPremium
+        ? ' Conectado. Spotify exige Premium en la cuenta dueña de la app en developer.spotify.com (puede tardar unas horas tras activarlo). El LIVE también necesita Premium para reproducir.'
+        : ` Conectado. (${profile.profileSkippedReason.slice(0, 140)})`;
+    } else {
+      note = ' Aviso: hace falta Spotify Premium en el dispositivo del LIVE para cola y skip.';
+    }
+    return closeHtml(`Spotify conectado.${note} Puedes cerrar esta ventana.`, true);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Error desconocido';
     return closeHtml(`No se pudo conectar Spotify: ${msg}`, false);
