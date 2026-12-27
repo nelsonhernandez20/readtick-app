@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { buildSpotifyAuthorizeUrl } from '@/lib/spotifyServer';
+import { getPublicOrigin } from '@/lib/requestOrigin';
 import { getSessionUserEmail } from '@/lib/sessionUser';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +12,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const origin = new URL(req.url).origin;
+    const origin = getPublicOrigin(req);
     const state = Buffer.from(JSON.stringify({ email }), 'utf8').toString('base64url');
     const url = buildSpotifyAuthorizeUrl(origin, state);
     return NextResponse.redirect(url);

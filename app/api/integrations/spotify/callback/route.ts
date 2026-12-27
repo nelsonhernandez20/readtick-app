@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getPublicOrigin } from '@/lib/requestOrigin';
 import {
   exchangeSpotifyCode,
   fetchSpotifyProfile,
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get('state');
   const err = req.nextUrl.searchParams.get('error');
 
-  const origin = req.nextUrl.origin;
+  const origin = getPublicOrigin(req);
   const closeHtml = (message: string, ok: boolean) =>
     new NextResponse(
       `<!DOCTYPE html><html><body style="font-family:system-ui;background:#191A23;color:#F3F3F3;padding:2rem;text-align:center"><p>${message}</p><script>setTimeout(()=>window.close(),${ok ? 1200 : 3500});</script></body></html>`,
