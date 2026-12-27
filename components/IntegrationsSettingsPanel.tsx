@@ -26,7 +26,7 @@ export default function IntegrationsSettingsPanel({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [manualQuery, setManualQuery] = useState('');
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRef = useRef<number | null>(null);
 
   const stopConnectPoll = useCallback(() => {
     if (pollRef.current != null) {
