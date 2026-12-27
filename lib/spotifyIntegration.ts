@@ -61,5 +61,15 @@ export async function fetchSpotifyStatus(): Promise<{
 }> {
   const res = await fetch('/api/integrations/spotify/status', { cache: 'no-store' });
   if (!res.ok) return { connected: false };
-  return res.json();
+  const data = (await res.json().catch(() => null)) as {
+    connected?: boolean;
+    displayName?: string;
+    premium?: boolean | null;
+  } | null;
+  if (!data) return { connected: false };
+  return {
+    connected: Boolean(data.connected),
+    displayName: data.displayName,
+    premium: data.premium,
+  };
 }

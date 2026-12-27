@@ -4,8 +4,10 @@ import {
   exchangeSpotifyCode,
   fetchSpotifyProfile,
   getSpotifyRedirectUri,
+  loadSpotifyTokens,
   saveSpotifyTokens,
 } from '@/lib/spotifyServer';
+import { createServiceRoleClient } from '@/utils/supabase/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,11 +45,32 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    if (!createServiceRoleClient()) {
+      return closeHtml(
+        'Falta SUPABASE_SERVICE_ROLE_KEY en el servidor (Render → Environment).',
+        false
+      );
+    }
+
     const redirectUri = getSpotifyRedirectUri(origin);
     const tokens = await exchangeSpotifyCode(code, redirectUri);
+    let refreshToken = tokens.refresh_token;
+    if (!refreshToken) {
+      const existing = await loadSpotifyTokens(email);
+      refreshToken = existing?.refresh_token ?? '';
+    }
+    if (!refreshToken) {
+      return closeHtml(
+        'Spotify no devolvió refresh token. En spotify.com/account/apps quita ReadTik y vuelve a conectar.',
+        false
+      );
+    }
+
     const profile = await fetchSpotifyProfile(tokens.access_token);
     await saveSpotifyTokens(email, {
-      ...tokens,
+      access_token: tokens.access_token,
+      refresh_token: refreshToken,
+      expires_in: tokens.expires_in,
       spotify_user_id: profile.id,
       display_name: profile.display_name,
     });

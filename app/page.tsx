@@ -210,7 +210,7 @@ export default function ReadTikApp() {
       return;
     }
     void fetchSpotifyStatus().then((s) => setSpotifyConnected(s.connected));
-  }, [subscription.isPro, userEmail, isSettingsOpen]);
+  }, [subscription.isPro, userEmail]);
 
   // Disparador central de voz TTS (100% ilimitado para todos los usuarios)
   const triggerTTS = useCallback(

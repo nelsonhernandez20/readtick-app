@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link2, Lock, Music, Unlink, Loader2, Sparkles } from 'lucide-react';
 import type { SpotifyIntegrationSettings } from '@/types/tiktok';
 import {
@@ -26,28 +26,37 @@ export default function IntegrationsSettingsPanel({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [manualQuery, setManualQuery] = useState('');
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const refreshStatus = useCallback(async () => {
-    if (!isPro) return;
+  const stopConnectPoll = useCallback(() => {
+    if (pollRef.current != null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  const refreshStatus = useCallback(async (): Promise<boolean> => {
+    if (!isPro) return false;
     const s = await fetchSpotifyStatus();
     setConnected(s.connected);
     setDisplayName(s.displayName ?? null);
+    return s.connected;
   }, [isPro]);
 
   useEffect(() => {
     void refreshStatus();
-  }, [refreshStatus]);
+    return () => stopConnectPoll();
+  }, [refreshStatus, stopConnectPoll]);
 
   const connect = () => {
+    stopConnectPoll();
     window.open('/api/integrations/spotify/connect', '_blank', 'width=520,height=720');
-    const id = window.setInterval(() => {
-      void refreshStatus().then(() => {
-        if (document.visibilityState === 'visible') {
-          void refreshStatus();
-        }
+    pollRef.current = window.setInterval(() => {
+      void refreshStatus().then((ok) => {
+        if (ok) stopConnectPoll();
       });
-    }, 2500);
-    window.setTimeout(() => window.clearInterval(id), 120_000);
+    }, 5000);
+    window.setTimeout(() => stopConnectPoll(), 120_000);
   };
 
   const disconnect = async () => {

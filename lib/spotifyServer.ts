@@ -1,3 +1,4 @@
+import { formatNonJsonError, readJsonResponse } from '@/lib/httpJson';
 import { createServiceRoleClient } from '@/utils/supabase/service';
 
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
@@ -52,7 +53,15 @@ export async function saveSpotifyTokens(
     updated_at: new Date().toISOString(),
   };
   const { error } = await db.from('spotify_integrations').upsert(row, { onConflict: 'user_email' });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const msg = error.message || 'Error guardando tokens';
+    if (msg.includes('spotify_integrations') || error.code === 'PGRST205') {
+      throw new Error(
+        'Tabla spotify_integrations no existe en Supabase. Ejecuta la migración 20251227_spotify_integrations.sql.'
+      );
+    }
+    throw new Error(msg);
+  }
 }
 
 export async function deleteSpotifyTokens(userEmail: string): Promise<void> {
@@ -236,18 +245,23 @@ export async function exchangeSpotifyCode(
     },
     body,
   });
-  const json = (await res.json()) as {
+  type TokenJson = {
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
     error_description?: string;
+    error?: string;
   };
-  if (!res.ok || !json.access_token || !json.refresh_token) {
-    throw new Error(json.error_description || 'Intercambio OAuth falló');
+  const { data: json, text } = await readJsonResponse<TokenJson>(res);
+  if (!json) {
+    throw new Error(formatNonJsonError('Spotify token', res.status, text));
+  }
+  if (!res.ok || !json.access_token) {
+    throw new Error(json.error_description || json.error || 'Intercambio OAuth falló');
   }
   return {
     access_token: json.access_token,
-    refresh_token: json.refresh_token,
+    refresh_token: json.refresh_token ?? '',
     expires_in: json.expires_in ?? 3600,
   };
 }
@@ -256,11 +270,14 @@ export async function fetchSpotifyProfile(accessToken: string) {
   const res = await fetch(`${SPOTIFY_API}/me`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const json = (await res.json()) as {
-    id?: string;
-    display_name?: string;
-    product?: string;
-  };
+  type ProfileJson = { id?: string; display_name?: string; product?: string };
+  const { data: json, text } = await readJsonResponse<ProfileJson>(res);
+  if (!json) {
+    if (!res.ok) {
+      throw new Error(formatNonJsonError('Spotify perfil', res.status, text));
+    }
+    return { id: '', display_name: '', product: '' };
+  }
   if (!res.ok) return { id: '', display_name: '', product: '' };
   return {
     id: json.id ?? '',
