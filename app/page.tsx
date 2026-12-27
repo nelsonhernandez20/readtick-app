@@ -12,7 +12,24 @@ import SimulatorDrawer from '@/components/SimulatorDrawer';
 import ProModal from '@/components/ProModal';
 import AndroidDownloadCard from '@/components/AndroidDownloadCard';
 import ReleaseNotesCard from '@/components/ReleaseNotesCard';
-import { TikTokLiveEvent, GiftEvent, FollowEvent, ShareEvent, TTSSettings, SoundSettings, StatusEvent, CustomGiftSoundRule } from '@/types/tiktok';
+import {
+  TikTokLiveEvent,
+  GiftEvent,
+  FollowEvent,
+  ShareEvent,
+  TTSSettings,
+  SoundSettings,
+  StatusEvent,
+  CustomGiftSoundRule,
+  SpotifyIntegrationSettings,
+} from '@/types/tiktok';
+import SpotifyControlBar from '@/components/SpotifyControlBar';
+import {
+  DEFAULT_SPOTIFY_INTEGRATION,
+  parseSpotifySongQuery,
+  spotifyApiControl,
+  fetchSpotifyStatus,
+} from '@/lib/spotifyIntegration';
 import { audioEngine } from '@/lib/audioEngine';
 import { ttsEngine, DEFAULT_TTS_SETTINGS, containsBannedWord } from '@/lib/ttsEngine';
 import { DEFAULT_SOUND_SETTINGS, POPULAR_TIKTOK_GIFTS, resolveAlertSound } from '@/lib/soundConfig';
@@ -59,8 +76,13 @@ export default function ReadTikApp() {
   // Settings
   const [ttsSettings, setTtsSettings] = useState<TTSSettings>(DEFAULT_TTS_SETTINGS);
   const [soundSettings, setSoundSettings] = useState<SoundSettings>(DEFAULT_SOUND_SETTINGS);
+  const [spotifySettings, setSpotifySettings] = useState<SpotifyIntegrationSettings>(
+    DEFAULT_SPOTIFY_INTEGRATION
+  );
+  const [spotifyConnected, setSpotifyConnected] = useState(false);
 
   const eventSourceRef = useRef<EventSource | null>(null);
+  const spotifyPendingRef = useRef<Map<string, { until: number; giftName: string }>>(new Map());
   const isConnectingOrConnectedRef = useRef<boolean>(false);
   const lastLikeMilestoneRef = useRef<number>(0);
   const lastChatTtsRef = useRef<Array<{ id: string; text: string }>>([]);
@@ -89,10 +111,17 @@ export default function ReadTikApp() {
         ttsEngine.updateSettings(merged);
       }
       const savedSounds = localStorage.getItem('tf_sound_settings');
+      const savedSpotify = localStorage.getItem('tf_spotify_settings');
       if (savedSounds) {
         setSoundSettings((prev) => ({
           ...DEFAULT_SOUND_SETTINGS,
           ...JSON.parse(savedSounds),
+        }));
+      }
+      if (savedSpotify) {
+        setSpotifySettings((prev) => ({
+          ...DEFAULT_SPOTIFY_INTEGRATION,
+          ...JSON.parse(savedSpotify),
         }));
       }
       // Asegurar que la zona de conexión inicie siempre vacía por defecto
@@ -162,6 +191,26 @@ export default function ReadTikApp() {
       return next;
     });
   };
+
+  const handleUpdateSpotify = (updates: Partial<SpotifyIntegrationSettings>) => {
+    setSpotifySettings((prev) => {
+      const next = { ...prev, ...updates };
+      try {
+        localStorage.setItem('tf_spotify_settings', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!subscription.isPro || !userEmail) {
+      setSpotifyConnected(false);
+      return;
+    }
+    void fetchSpotifyStatus().then((s) => setSpotifyConnected(s.connected));
+  }, [subscription.isPro, userEmail, isSettingsOpen]);
 
   // Disparador central de voz TTS (100% ilimitado para todos los usuarios)
   const triggerTTS = useCallback(
@@ -238,11 +287,38 @@ export default function ReadTikApp() {
 
       // 3. Chat Event -> TTS
       if (ev.type === 'chat') {
-        if ((ttsSettings.enabled || isSim) && (ttsSettings.readChat || isSim)) {
-          const comment = (ev.comment || (ev as any).content || '').trim();
-          // Skip if comment text is empty to prevent saying dangling "dice:"
-          if (!comment) return;
+        const comment = (ev.comment || (ev as any).content || '').trim();
+        if (!comment) return;
 
+        if (
+          (subscription.isPro || isSim) &&
+          spotifySettings.enabled &&
+          (spotifyConnected || isSim)
+        ) {
+          const pending = spotifyPendingRef.current.get(ev.uniqueId);
+          if (pending && Date.now() <= pending.until) {
+            const songQuery = parseSpotifySongQuery(comment, spotifySettings);
+            if (songQuery) {
+              spotifyPendingRef.current.delete(ev.uniqueId);
+              void spotifyApiControl({ action: 'request', query: songQuery }).then((res) => {
+                if (res.ok) {
+                  triggerTTS(
+                    res.trackName
+                      ? `Spotify: ${res.trackName}`
+                      : `Canción encolada para ${ev.nickname}`,
+                    false,
+                    isSim
+                  );
+                } else if (res.message) {
+                  triggerTTS(`Spotify: ${res.message}`, false, isSim);
+                }
+              });
+              return;
+            }
+          }
+        }
+
+        if ((ttsSettings.enabled || isSim) && (ttsSettings.readChat || isSim)) {
           // Filter out commands if enabled (unless simulated)
           const isCommand = comment.startsWith('!') || comment.startsWith('/');
           if (ttsSettings.ignoreCommands && isCommand && !isSim) {
@@ -296,7 +372,24 @@ export default function ReadTikApp() {
             ? (soundSettings.customGiftRules || []).find((r) => isRuleMatchingGift(r, gift))
             : null;
 
-          if (matchedRule) {
+          if (matchedRule?.actionType === 'spotify_song') {
+            if (
+              spotifySettings.enabled &&
+              (spotifyConnected || isSim) &&
+              ev.uniqueId
+            ) {
+              const windowMs = (spotifySettings.requestWindowSec || 90) * 1000;
+              spotifyPendingRef.current.set(ev.uniqueId, {
+                until: Date.now() + windowMs,
+                giftName: gift.giftName,
+              });
+              const prompt = (spotifySettings.giftPromptTemplate ||
+                '{user}, gracias por {gift}. Escribe !cancion y el nombre en el chat.')
+                .replace('{user}', gift.nickname)
+                .replace('{gift}', gift.giftName);
+              triggerTTS(prompt, gift.diamondCount >= 100, isSim);
+            }
+          } else if (matchedRule) {
             // Si la regla tiene activado interrumpir música previa, cortar el sonido anterior
             if (matchedRule.interruptPrevious) {
               audioEngine.stopAll();
@@ -443,7 +536,15 @@ export default function ReadTikApp() {
         return;
       }
     },
-    [ttsSettings, soundSettings, likes, triggerTTS, subscription.isPro]
+    [
+      ttsSettings,
+      soundSettings,
+      spotifySettings,
+      spotifyConnected,
+      likes,
+      triggerTTS,
+      subscription.isPro,
+    ]
   );
 
   const openEventSource = useCallback(
@@ -692,6 +793,17 @@ export default function ReadTikApp() {
         isPro={subscription.isPro}
         userEmail={userEmail}
         onOpenProModal={() => setIsProModalOpen(true)}
+        spotifySettings={spotifySettings}
+        onUpdateSpotify={handleUpdateSpotify}
+      />
+
+      <SpotifyControlBar
+        visible={
+          subscription.isPro &&
+          spotifyConnected &&
+          spotifySettings.enabled &&
+          spotifySettings.allowManualControl
+        }
       />
 
       {/* Event Simulator Drawer */}

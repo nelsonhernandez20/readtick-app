@@ -20,8 +20,11 @@ class EventDispatcher(
             sounds.masterVolume = value.volume
         }
     var isPro: Boolean = false
+    var spotifySettings: SpotifyIntegrationSettings = SpotifyIntegrationSettings()
+    var onSpotifySongRequest: ((String) -> Unit)? = null
     var lastLikeMilestone: Int = 0
     private val lastChatSpoken = ArrayDeque<Pair<String, String>>(2)
+    private val spotifyPending = mutableMapOf<String, Pair<Long, String>>()
 
     data class DispatchResult(
         val stats: LiveStats? = null,
@@ -105,9 +108,26 @@ class EventDispatcher(
     }
 
     private fun maybeSpeakChat(event: LiveEvent) {
-        if (!(ttsSettings.enabled || event.isSimulated) || !(ttsSettings.readChat || event.isSimulated)) return
         val comment = event.comment.trim()
         if (comment.isEmpty()) return
+
+        if (
+            (isPro || event.isSimulated) &&
+            spotifySettings.enabled &&
+            event.uniqueId.isNotBlank()
+        ) {
+            val pending = spotifyPending[event.uniqueId]
+            if (pending != null && System.currentTimeMillis() <= pending.first) {
+                val query = SpotifyIntegration.parseSongQuery(comment, spotifySettings)
+                if (query != null) {
+                    spotifyPending.remove(event.uniqueId)
+                    onSpotifySongRequest?.invoke(query)
+                    return
+                }
+            }
+        }
+
+        if (!(ttsSettings.enabled || event.isSimulated) || !(ttsSettings.readChat || event.isSimulated)) return
         if (ttsSettings.ignoreCommands && (comment.startsWith("!") || comment.startsWith("/")) && !event.isSimulated) return
         val filterOn = (isPro || event.isSimulated) && ttsSettings.filterEnabled
         if (filterOn && (
@@ -145,6 +165,13 @@ class EventDispatcher(
         if (!(soundSettings.enabled || event.isSimulated)) return
         val customAllowed = isPro || event.isSimulated
         val matched = if (customAllowed) soundSettings.customGiftRules.find { matchesGift(it, event) } else null
+        if (matched != null && matched.actionType == "spotify_song") {
+            if (spotifySettings.enabled && event.uniqueId.isNotBlank()) {
+                val until = System.currentTimeMillis() + spotifySettings.requestWindowSec * 1000L
+                spotifyPending[event.uniqueId] = until to event.giftName
+            }
+            return
+        }
         if (matched != null) {
             val ruleKey = if (matched.soundKey == "custom" && matched.soundUrl.isBlank()) "coin" else matched.soundKey
             sounds.enqueue(
@@ -164,6 +191,13 @@ class EventDispatcher(
         if (!(ttsSettings.readGifts || event.isSimulated)) return
         if (event.diamondCount < ttsSettings.minGiftDiamonds && !event.isSimulated) return
         val matched = soundSettings.customGiftRules.find { matchesGift(it, event) }
+        if (matched?.actionType == "spotify_song" && spotifySettings.enabled) {
+            val template = spotifySettings.giftPromptTemplate
+                .replace("{user}", event.nickname)
+                .replace("{gift}", event.giftName)
+            tts.speak(template, forcePriority = event.diamondCount >= 100, bypassDisabled = event.isSimulated)
+            return
+        }
         val template = matched?.customTTS?.takeIf { it.isNotBlank() }
             ?: ttsSettings.giftTemplate.ifBlank { "¡{user} envió {gift}!" }
         val formatted = template

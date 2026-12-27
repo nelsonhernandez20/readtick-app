@@ -29,8 +29,16 @@ import {
   Square,
   ChevronDown,
   AlertTriangle,
+  Link2,
 } from 'lucide-react';
-import { TTSSettings, SoundSettings, VoiceEffectPreset, CustomGiftSoundRule } from '@/types/tiktok';
+import {
+  TTSSettings,
+  SoundSettings,
+  VoiceEffectPreset,
+  CustomGiftSoundRule,
+  SpotifyIntegrationSettings,
+} from '@/types/tiktok';
+import IntegrationsSettingsPanel from '@/components/IntegrationsSettingsPanel';
 import { AVAILABLE_SOUNDS, POPULAR_TIKTOK_GIFTS } from '@/lib/soundConfig';
 import { audioEngine } from '@/lib/audioEngine';
 import { ttsEngine, DEFAULT_TTS_SETTINGS, VOICE_EFFECT_PRESETS } from '@/lib/ttsEngine';
@@ -53,6 +61,8 @@ interface SettingsModalProps {
   isPro?: boolean;
   userEmail?: string | null;
   onOpenProModal?: () => void;
+  spotifySettings?: SpotifyIntegrationSettings;
+  onUpdateSpotify?: (settings: Partial<SpotifyIntegrationSettings>) => void;
 }
 
 export default function SettingsModal({
@@ -65,6 +75,8 @@ export default function SettingsModal({
   isPro = false,
   userEmail = null,
   onOpenProModal,
+  spotifySettings,
+  onUpdateSpotify,
 }: SettingsModalProps) {
   const handleOpenPro = () => {
     if (onOpenProModal) {
@@ -74,7 +86,7 @@ export default function SettingsModal({
     }
   };
 
-  const [activeTab, setActiveTab] = useState<'tts' | 'sounds'>('tts');
+  const [activeTab, setActiveTab] = useState<'tts' | 'sounds' | 'integrations'>('tts');
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [testStatus, setTestStatus] = useState<string>('');
   
@@ -725,6 +737,17 @@ export default function SettingsModal({
             <span>Sonidos</span>
             <span className="hidden sm:inline">y Regalos</span>
           </button>
+          <button
+            onClick={() => setActiveTab('integrations')}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 sm:py-3 px-2 text-xs font-bold transition border-b-2 ${
+              activeTab === 'integrations'
+                ? 'border-[#B9FF66] text-[#B9FF66] bg-[#191A23]'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Link2 className="w-4 h-4 shrink-0" />
+            <span>Integraciones</span>
+          </button>
         </div>
 
         {/* Content Area */}
@@ -1293,6 +1316,15 @@ export default function SettingsModal({
             </div>
           )}
 
+          {activeTab === 'integrations' && onUpdateSpotify && (
+            <IntegrationsSettingsPanel
+              isPro={isPro}
+              spotifySettings={spotifySettings ?? { enabled: true, requestWindowSec: 90, useChatPrefixes: true, chatPrefixes: ['!cancion', '!song', '!sr'], allowManualControl: true, giftPromptTemplate: '' }}
+              onUpdateSpotify={onUpdateSpotify}
+              onOpenPro={handleOpenPro}
+            />
+          )}
+
           {activeTab === 'sounds' && (
             <div className="space-y-4">
               {/* Master Sounds Toggle */}
@@ -1828,8 +1860,33 @@ create policy "Acceso biblioteca sonidos"
                   const displayName = matchedPreset?.spanish || rule.giftName;
 
                   return (
-                    <div key={rule.id}>
-                      {renderSoundPicker(
+                    <div key={rule.id} className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <span className="text-xs text-slate-400">
+                          {emoji} {displayName} — acción
+                        </span>
+                        <select
+                          value={rule.actionType || 'sound'}
+                          onChange={(e) => {
+                            const actionType = e.target.value as 'sound' | 'spotify_song';
+                            const updated = (soundSettings.customGiftRules || []).map((r) =>
+                              r.id === rule.id ? { ...r, actionType } : r
+                            );
+                            onUpdateSounds({ customGiftRules: updated });
+                          }}
+                          className="bg-[#191A23] border border-[#292A36] rounded-lg px-2 py-1 text-[11px] text-[#F3F3F3]"
+                        >
+                          <option value="sound">Sonido / MP3</option>
+                          <option value="spotify_song">Pedir canción Spotify</option>
+                        </select>
+                      </div>
+                      {rule.actionType === 'spotify_song' ? (
+                        <p className="text-[11px] text-slate-500 px-1 pb-1">
+                          Tras el regalo, el donador escribe en el chat (ej. !cancion nombre). Requiere Spotify
+                          conectado en Integraciones.
+                        </p>
+                      ) : (
+                      renderSoundPicker(
                         `${emoji} Sonido para ${displayName}`,
                         rule.soundKey,
                         rule.soundUrl,
@@ -1857,6 +1914,7 @@ create policy "Acceso biblioteca sonidos"
                           onUpdateSounds({ customGiftRules: updated });
                         },
                         true
+                      )
                       )}
                     </div>
                   );

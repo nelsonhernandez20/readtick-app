@@ -44,6 +44,12 @@ class AuthRepository {
         }
     }
 
+    suspend fun currentAccessToken(): String? = try {
+        client?.auth?.currentSessionOrNull()?.accessToken
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun signIn(email: String, password: String) {
         val supabase = requireClient()
         supabase.auth.signInWith(Email) {

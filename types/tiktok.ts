@@ -108,10 +108,14 @@ export interface TTSSettings {
   bannedWords?: string[]; // Lista de palabras prohibidas (Opción 1: silenciar mensaje completo)
 }
 
+export type GiftRuleActionType = 'sound' | 'spotify_song';
+
 export interface CustomGiftSoundRule {
   id: string; // ID único de la regla
   giftName: string; // Nombre del regalo, ej. "Rose", "Rosa", "Galaxy"
   giftId?: number | string; // ID opcional de TikTok
+  /** PRO: sonido local o pedir canción en Spotify tras el regalo + chat */
+  actionType?: GiftRuleActionType;
   soundKey: string; // 'custom' | 'coin' | 'fanfare' | 'airhorn' | 'applause' | 'levelup' | 'ding' | 'chime'
   soundUrl?: string; // URL o base64 Data URI de la canción/audio
   soundName?: string; // Nombre legible (ej: "CancionRosa.mp3")
@@ -121,6 +125,17 @@ export interface CustomGiftSoundRule {
   interruptPrevious?: boolean; // Cortar el audio anterior de inmediato vs esperar en cola
   customTTS?: string; // Anuncio TTS opcional (ej: "¡Gracias por esa rosa especial!")
   maxDuration?: number; // Duración máxima de reproducción en segundos (ej: 5, 10, 15, 30. 0 = completa)
+}
+
+export interface SpotifyIntegrationSettings {
+  enabled: boolean;
+  /** Segundos para escuchar el chat del donador tras el regalo */
+  requestWindowSec: number;
+  useChatPrefixes: boolean;
+  chatPrefixes: string[];
+  /** Controles manuales en la app (sin donar) */
+  allowManualControl: boolean;
+  giftPromptTemplate: string;
 }
 
 export interface SoundSettings {

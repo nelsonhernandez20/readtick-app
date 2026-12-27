@@ -45,6 +45,7 @@ data class CustomGiftSoundRule(
     val interruptPrevious: Boolean = false,
     val customTTS: String = "",
     val maxDuration: Int = 5,
+    val actionType: String = "sound",
 )
 
 @Serializable
@@ -62,6 +63,17 @@ data class SoundSettings(
     val customLikeSoundUrl: String = "",
     val customGiftRules: List<CustomGiftSoundRule> = emptyList(),
     val maxAlertDuration: Int = 5,
+)
+
+@Serializable
+data class SpotifyIntegrationSettings(
+    val enabled: Boolean = true,
+    val requestWindowSec: Int = 90,
+    val useChatPrefixes: Boolean = true,
+    val chatPrefixes: List<String> = listOf("!cancion", "!song", "!sr", "!spotify"),
+    val allowManualControl: Boolean = true,
+    val giftPromptTemplate: String =
+        "{user}, gracias por {gift}. Escribe !cancion y el nombre en el chat.",
 )
 
 data class SubscriptionInfo(

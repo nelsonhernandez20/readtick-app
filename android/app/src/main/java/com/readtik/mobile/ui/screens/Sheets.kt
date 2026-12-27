@@ -182,9 +182,19 @@ fun SettingsSheet(state: UiState, vm: AppViewModel) {
                 label = { Text("Sonidos") },
                 colors = chipColors(),
             )
+            FilterChip(
+                selected = state.settingsTab == "integrations",
+                onClick = { vm.setSettingsTab("integrations") },
+                label = { Text("Integraciones") },
+                colors = chipColors(),
+            )
         }
         Spacer(Modifier.height(12.dp))
-        if (state.settingsTab == "tts") TtsSettingsPane(state, vm) else SoundSettingsPane(state, vm)
+        when (state.settingsTab) {
+            "tts" -> TtsSettingsPane(state, vm)
+            "integrations" -> IntegrationsPane(state, vm)
+            else -> SoundSettingsPane(state, vm)
+        }
     }
 }
 
@@ -285,6 +295,45 @@ private fun TtsSettingsPane(state: UiState, vm: AppViewModel) {
         }
     }
     LimeButton("Probar voz") { vm.replayTts("Hola, esto es una prueba de ReadTik.") }
+}
+
+@Composable
+private fun IntegrationsPane(state: UiState, vm: AppViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+  val sp = state.spotify
+    if (!state.subscription.isPro) {
+        Text(
+            "Spotify y pedidos de canción por regalo son función PRO.",
+            color = BrandMuted,
+            fontSize = 13.sp,
+        )
+        return
+    }
+    Text("Spotify (Premium)", color = BrandLight, fontWeight = FontWeight.Bold)
+    Text(
+        "Conecta tu cuenta en la web con la misma sesión, luego usa reglas «Pedir canción Spotify» en Sonidos.",
+        color = BrandMuted,
+        fontSize = 12.sp,
+    )
+    Spacer(Modifier.height(8.dp))
+    LimeButton("Conectar Spotify (web)") {
+        val url = com.readtik.mobile.BuildConfig.API_BASE_URL.trimEnd('/') +
+            "/api/integrations/spotify/connect"
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        ctx.startActivity(intent)
+    }
+    Spacer(Modifier.height(12.dp))
+    ToggleRow("Activar integración", sp.enabled) {
+        vm.updateSpotify { it.copy(enabled = sp.enabled.not()) }
+    }
+    LabeledSlider(
+        "Ventana chat tras regalo (s)",
+        sp.requestWindowSec.toFloat(),
+        30f,
+        300f,
+    ) { v ->
+        vm.updateSpotify { it.copy(requestWindowSec = v.toInt()) }
+    }
 }
 
 @Composable

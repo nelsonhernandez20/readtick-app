@@ -16,6 +16,7 @@ class SettingsStore(private val context: Context) {
 
     private val ttsKey = stringPreferencesKey("tf_tts_settings")
     private val soundKey = stringPreferencesKey("tf_sound_settings")
+    private val spotifyKey = stringPreferencesKey("tf_spotify_settings")
 
     val tts: Flow<TtsSettings> = context.dataStore.data.map { prefs ->
         prefs[ttsKey]?.let {
@@ -35,5 +36,15 @@ class SettingsStore(private val context: Context) {
 
     suspend fun saveSounds(settings: SoundSettings) {
         context.dataStore.edit { it[soundKey] = json.encodeToString(settings) }
+    }
+
+    val spotify: Flow<SpotifyIntegrationSettings> = context.dataStore.data.map { prefs ->
+        prefs[spotifyKey]?.let {
+            runCatching { json.decodeFromString<SpotifyIntegrationSettings>(it) }.getOrDefault(SpotifyIntegrationSettings())
+        } ?: SpotifyIntegrationSettings()
+    }
+
+    suspend fun saveSpotify(settings: SpotifyIntegrationSettings) {
+        context.dataStore.edit { it[spotifyKey] = json.encodeToString(settings) }
     }
 }

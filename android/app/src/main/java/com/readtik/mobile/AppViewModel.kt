@@ -17,6 +17,8 @@ import com.readtik.mobile.data.LiveEvent
 import com.readtik.mobile.data.LiveStats
 import com.readtik.mobile.data.SettingsStore
 import com.readtik.mobile.data.SoundSettings
+import com.readtik.mobile.data.SpotifyIntegrationSettings
+import com.readtik.mobile.data.SpotifyRemote
 import com.readtik.mobile.data.StoredSound
 import com.readtik.mobile.data.SubscriptionInfo
 import com.readtik.mobile.data.TtsSettings
@@ -40,6 +42,7 @@ data class UiState(
     val lastAlert: LiveEvent? = null,
     val tts: TtsSettings = TtsSettings(),
     val sounds: SoundSettings = SoundSettings(),
+    val spotify: SpotifyIntegrationSettings = SpotifyIntegrationSettings(),
     val subscription: SubscriptionInfo = SubscriptionInfo(),
     val userSounds: List<StoredSound> = emptyList(),
     val soundsBusy: Boolean = false,
@@ -71,6 +74,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             store.sounds.collect { settings ->
                 dispatcher.soundSettings = settings
                 _ui.update { it.copy(sounds = settings) }
+            }
+        }
+        viewModelScope.launch {
+            store.spotify.collect { settings ->
+                dispatcher.spotifySettings = settings
+                _ui.update { it.copy(spotify = settings) }
+            }
+        }
+        dispatcher.onSpotifySongRequest = { query ->
+            viewModelScope.launch {
+                val token = auth.currentAccessToken()
+                val msg = SpotifyRemote.control(token, "request", query)
+                if (!msg.isNullOrBlank()) {
+                    ttsEngine.speak("Spotify: $msg", bypassDisabled = false)
+                }
             }
         }
         viewModelScope.launch {
@@ -332,6 +350,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         dispatcher.ttsSettings = next
         store.saveTts(next)
         _ui.update { it.copy(tts = next) }
+    }
+
+    fun updateSpotify(transform: (SpotifyIntegrationSettings) -> SpotifyIntegrationSettings) = viewModelScope.launch {
+        val next = transform(_ui.value.spotify)
+        store.saveSpotify(next)
     }
 
     fun updateSounds(transform: (SoundSettings) -> SoundSettings) = viewModelScope.launch {
