@@ -1,0 +1,8 @@
+.tug-hud { position: absolute; top: 22cqw; left: 3cqw; right: 3cqw; text-align: center; font-weight: 800; pointer-events: none; text-shadow: 0 .4cqw .8cqw #000; }
+.tug-hud .score { display: flex; justify-content: space-between; font-size: 4.6cqw; }
+.tug-hud .red { color: #ff7b72; }
+.tug-hud .blue { color: #82b4ff; }
+.tug-hud .meter { position: relative; height: 2.6cqw; margin: 1.4cqw 0; border-radius: 2cqw; background: linear-gradient(90deg, #ef4444 50%, #3b82f6 50%); }
+.tug-hud .meter i { position: absolute; top: -.6cqw; width: 1.8cqw; height: 3.8cqw; margin-left: -.9cqw; background: #ffd84d; border-radius: .6cqw; }
+.tug-hud p { font-size: 3.2cqw; font-weight: 700; }
+.tug-hud .crew { display: flex; justify-content: space-between; margin-top: 1cqw; font-size: 3cqw; }

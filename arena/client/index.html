@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ReadTik Arena · Panel</title>
+  <style>
+    html, body { margin: 0; background: #191A23; color: #F3F3F3; }
+    body.boot .top, body.boot #live-bar, body.boot .layout, body.boot #dock, body.boot #gift-picker { display: none; }
+    .boot-screen { min-height: 100vh; display: grid; place-items: center; font: 700 18px/1.2 system-ui, sans-serif; }
+    body:not(.boot) .boot-screen { display: none; }
+  </style>
+  <link rel="stylesheet" href="/src/panel/panel.css" />
+</head>
+<body class="boot">
+  <div class="boot-screen">Read<span style="color:#B9FF66">Tik</span> Arena</div>
+  <header class="top">
+    <div class="brand"><span class="logo"><i data-icon="play"></i></span> Read<span class="brand-tik">Tik</span> Arena</div>
+    <a class="back-link" href="/">Lector</a>
+    <div id="status"><i></i><span>Conectando con el servidor...</span></div>
+  </header>
+
+  <section id="live-bar">
+    <form id="connect">
+      <input id="username" placeholder="@usuario en vivo" autocomplete="off" spellcheck="false" />
+      <button class="primary"><i data-icon="plug"></i> Conectar</button>
+      <button type="button" id="disconnect-btn"><i data-icon="unplug"></i> Salir</button>
+    </form>
+    <div class="overlay-box">
+      <label for="overlay-url">URL para TikTok Studio o OBS</label>
+      <div class="copy">
+        <input id="overlay-url" readonly />
+        <button type="button" id="copy-url" class="primary"><i data-icon="copy"></i> Copiar</button>
+      </div>
+    </div>
+    <p class="hint">Si olvidaste conectar el directo en el lector, hazlo aquí. Pega la URL en TikTok Studio o OBS como fuente de navegador.</p>
+  </section>
+
+  <div class="layout">
+    <section id="panel">
+      <!-- Juegos -->
+      <div data-pane="games">
+        <div id="hero"></div>
+
+        <div class="tools">
+          <div class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Buscar juegos" autocomplete="off" spellcheck="false" /></div>
+        </div>
+        <div id="chips"></div>
+
+        <div id="recent-block" hidden>
+          <h2><i data-icon="history"></i> Jugados recientemente</h2>
+          <div id="recent" class="grid"></div>
+        </div>
+
+        <h2>Todos los juegos <span id="count"></span></h2>
+        <div id="games" class="grid"></div>
+      </div>
+
+      <!-- Controles -->
+      <div data-pane="controls" hidden>
+        <section class="fold open">
+          <button type="button" class="fold-head" aria-expanded="true">Este directo</button>
+          <div class="fold-body">
+            <div id="live-stats">
+              <div><small>Espectadores</small><b id="stat-viewers">0</b></div>
+              <div><small>Likes</small><b id="stat-likes">0</b></div>
+              <div><small>Regalos</small><b id="stat-gifts">0</b></div>
+              <div><small>Follows</small><b id="stat-follows">0</b></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="fold open">
+          <button type="button" class="fold-head" aria-expanded="true">Ajustes del directo</button>
+          <div class="fold-body settings">
+            <label class="setting">
+              <span class="setting-icon"><i data-icon="trophy"></i></span>
+              <span><b>Mejores donadores</b><small>Los 3 que más diamantes llevan</small></span>
+              <input type="checkbox" data-widget="gifters" />
+            </label>
+            <label class="setting">
+              <span class="setting-icon"><i data-icon="heart"></i></span>
+              <span><b>Meta de likes</b><small>Barra de likes en la parte de arriba</small></span>
+              <input type="checkbox" data-widget="likes" />
+            </label>
+            <label class="setting">
+              <span class="setting-icon"><i data-icon="gift"></i></span>
+              <span><b>Solo regalos elegidos</b><small>Los demás regalos no mueven el juego</small></span>
+              <input type="checkbox" id="gift-only" />
+            </label>
+          </div>
+        </section>
+
+        <section class="fold open">
+          <button type="button" class="fold-head" aria-expanded="true">Acciones del público</button>
+          <div class="fold-body">
+            <p class="hint">Pulsa la imagen de un regalo para elegir cuál se muestra. El botón de prueba dispara esa acción.</p>
+            <div id="actions"></div>
+          </div>
+        </section>
+
+        <section class="fold">
+          <button type="button" class="fold-head" aria-expanded="false">Simulador</button>
+          <div class="fold-body">
+            <button id="auto" class="primary wide"><i data-icon="play"></i> Público automático</button>
+            <div id="sim"></div>
+            <button id="restart" class="wide"><i data-icon="rotate-ccw"></i> Reiniciar juego</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <aside id="stage">
+      <div class="now"><span id="now-icon"></span><b id="now-name"></b></div>
+      <iframe id="preview" src="/arena/play.html" title="Juego" allow="pointer-lock"></iframe>
+      <p id="controls"></p>
+      <a href="/arena/play.html" target="readtik-arena-play">Abrir en ventana aparte <i data-icon="external-link"></i></a>
+    </aside>
+  </div>
+
+  <nav id="dock" aria-label="Secciones del panel">
+    <button type="button" data-tab="controls"><i data-icon="sliders-horizontal"></i> Controles</button>
+    <button type="button" data-tab="games" class="on"><i data-icon="gamepad-2"></i> Juegos</button>
+  </nav>
+
+  <div id="gift-picker" hidden>
+    <div class="picker-card" role="dialog" aria-labelledby="picker-title">
+      <header>
+        <b id="picker-title">Elegir regalo</b>
+        <button type="button" id="picker-close" aria-label="Cerrar"><i data-icon="x"></i></button>
+      </header>
+      <input id="picker-search" type="search" placeholder="Buscar regalo" autocomplete="off" spellcheck="false" />
+      <div id="picker-grid"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/panel/main.js"></script>
+</body>
+</html>

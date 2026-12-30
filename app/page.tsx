@@ -280,6 +280,10 @@ export default function ReadTikApp() {
         return;
       }
 
+      if ((ev as { type?: string }).type === 'member') {
+        return;
+      }
+
       // Prepend to event feed (max 100 items)
       setEvents((prev) => [ev, ...prev.slice(0, 99)]);
 
@@ -607,7 +611,7 @@ export default function ReadTikApp() {
 
   // Connect to live stream via SSE
   const connectToStream = (targetUser: string) => {
-    disconnectStream();
+    disconnectStream(false);
 
     const clean = targetUser.trim().replace(/^@/, '');
     if (!clean) return;
@@ -615,13 +619,20 @@ export default function ReadTikApp() {
     isConnectingOrConnectedRef.current = true;
     setStatus('connecting');
     setStatusMessage(`Conectando con @${clean}...`);
+    try {
+      sessionStorage.setItem('readtik_live_user', clean);
+      localStorage.setItem('readtik_live_user', clean);
+      localStorage.setItem('tiktokUser', clean);
+    } catch {
+      // ignore
+    }
 
     audioEngine.init();
     ttsEngine.unlockTTS();
     openEventSource(clean);
   };
 
-  const disconnectStream = () => {
+  const disconnectStream = (clearLiveUser = true) => {
     if (sseReconnectTimerRef.current) {
       clearTimeout(sseReconnectTimerRef.current);
       sseReconnectTimerRef.current = null;
@@ -651,7 +662,32 @@ export default function ReadTikApp() {
     setStatusMessage('Desconectado.');
     ttsEngine.stop();
     audioEngine.stopAll();
+    if (clearLiveUser) {
+      try {
+        sessionStorage.removeItem('readtik_live_user');
+        localStorage.removeItem('readtik_live_user');
+      } catch {
+        // ignore
+      }
+    }
   };
+
+  const connectToStreamRef = useRef(connectToStream);
+  connectToStreamRef.current = connectToStream;
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'readtik_live_user' || !event.newValue) return;
+      const next = event.newValue.trim().replace(/^@/, '');
+      if (!next) return;
+      const current = usernameRef.current.trim().replace(/^@/, '');
+      if (isConnectingOrConnectedRef.current && current === next) return;
+      setUsername(next);
+      connectToStreamRef.current(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     const onVisibility = () => {

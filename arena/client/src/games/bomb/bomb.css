@@ -1,0 +1,8 @@
+.bomb { --a: #5a1d1d; --b: #0c0606; --title: #fca5a5; }
+.bomb .core { margin-top: 1cqw; font-size: 22cqw; line-height: 1; filter: drop-shadow(0 0 3.4cqw #ef4444aa); }
+.bomb .holder { min-height: 5cqw; font-size: 4cqw; font-weight: 700; color: #fde68a; }
+.bomb .fuse { font-size: 7cqw; font-weight: 800; letter-spacing: .04em; }
+.bomb .players { list-style: none; display: flex; flex-wrap: wrap; gap: 1.2cqw; justify-content: center; }
+.bomb .players li { padding: .6cqw 2.2cqw; font-size: 2.8cqw; background: #ffffff1c; border: 1px solid #ffffff22; border-radius: 99px; }
+.bomb .players li.holder { background: #dc2626; border-color: #fca5a5; font-weight: 700; }
+.bomb .players li.dead { opacity: .35; text-decoration: line-through; }

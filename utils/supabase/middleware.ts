@@ -41,7 +41,9 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/descargar') ||
     pathname.startsWith('/downloads') ||
     pathname.startsWith('/api/tiktok') ||
+    pathname.startsWith('/api/arena') ||
     pathname.startsWith('/api/integrations/spotify/callback') ||
+    (pathname.startsWith('/arena/') && pathname !== '/arena/index.html') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/_next') ||
     pathname.includes('/favicon.ico') ||

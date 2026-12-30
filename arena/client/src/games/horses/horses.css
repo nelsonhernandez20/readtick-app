@@ -1,0 +1,9 @@
+.horses { --a: #7a5a12; --b: #1c1305; --title: #fde047; }
+.horses .track { width: 100%; display: flex; flex-direction: column; gap: 1.6cqw; }
+.horses .lane { position: relative; display: flex; align-items: center; height: 12cqw; padding: 0 1.6cqw; background: #ffffff14; border-radius: 2.4cqw; overflow: hidden; }
+.horses .lane.lead { box-shadow: inset 0 0 0 1px #fde047aa; }
+.horses .lane::after { content: ''; position: absolute; right: 12cqw; top: 0; bottom: 0; width: 1.2cqw; background: repeating-linear-gradient(#fff 0 1.2cqw, #111 1.2cqw 2.4cqw); opacity: .8; }
+.horses .lane b { flex: none; display: grid; place-items: center; width: 6.4cqw; height: 6.4cqw; border-radius: 50%; background: var(--c); color: #fff; font-size: 3.2cqw; }
+.horses .run { position: relative; flex: 1; height: 100%; margin: 0 13cqw 0 2cqw; }
+.horses .horse { position: absolute; top: 1.6cqw; left: 0; font-size: 7.4cqw; transform: translateX(-50%) scaleX(-1); filter: drop-shadow(0 0 1.2cqw var(--c)); }
+.horses .fans { position: absolute; right: 1.6cqw; font-size: 2.6cqw; opacity: .9; }

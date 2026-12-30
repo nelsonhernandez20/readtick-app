@@ -1,0 +1,18 @@
+{
+  "game": "trivia",
+  "disabled": {
+    "castle": []
+  },
+  "widgets": {
+    "gifters": true,
+    "likes": true
+  },
+  "gifts": {
+    "castle": {
+      "gift_small": "rosa",
+      "gift_medium": "perfume",
+      "gift_large": "leon"
+    }
+  },
+  "giftOnly": {}
+}

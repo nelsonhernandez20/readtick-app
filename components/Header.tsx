@@ -15,6 +15,7 @@ import {
   Sparkles,
   Smartphone,
   Waves,
+  Gamepad2,
 } from 'lucide-react';
 import {
   effectsModeFromFlags,
@@ -223,6 +224,17 @@ export default function Header({
               <span className="sm:hidden text-xs">PRO</span>
             </button>
           )}
+
+          <a
+            href="/arena"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="ReadTik Arena"
+            className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-lg bg-[#191A23] hover:bg-[#252631] text-[#F3F3F3] border border-[#292A36] text-xs font-medium transition-colors shrink-0"
+          >
+            <Gamepad2 className="w-4 h-4 text-[#B9FF66]" />
+            <span className="hidden md:inline">Arena</span>
+          </a>
 
           <a
             href="/descargar"

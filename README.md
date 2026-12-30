@@ -67,8 +67,9 @@ Diseñada especialmente para creadores de contenido que transmiten en TikTok Liv
 
 ```text
 readtick/
+├── arena/                          # ReadTik Arena (juegos web; no aparece en Android)
 ├── app/
-│   ├── api/tiktok/stream/route.ts  # Endpoint SSE con WebcastPushConnection
+│   ├── api/tiktok/stream/route.ts  # Endpoint SSE compartido (lector, overlay y Arena)
 │   ├── overlay/page.tsx            # Overlay transparente para OBS
 │   ├── globals.css                 # Estilos globales y animaciones TikFinity
 │   ├── layout.tsx                  # Layout con metadatos móviles
@@ -109,9 +110,10 @@ readtick/
 
 2. **Ejecutar en modo desarrollo:**
    ```bash
+   pnpm signer
    pnpm dev
    ```
-   Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
+   Abre [http://localhost:3000](http://localhost:3000) en tu navegador. Los juegos de ReadTik Arena están en `/arena` y solo se ven en la web.
 
 3. **Compilar para producción:**
    ```bash

@@ -1,0 +1,7 @@
+/* Medidas en cqw para que el HUD se vea igual en la vista previa y en OBS */
+.arena-hud { position: absolute; top: 16cqw; left: 3cqw; right: 3cqw; text-align: center; pointer-events: none; text-shadow: 0 .4cqw 1cqw #000; }
+.arena-hud h2 { font-size: 4.8cqw; letter-spacing: .14em; color: #fdba74; }
+.arena-hud .meta { margin-top: 1cqw; font-size: 3.2cqw; font-weight: 700; }
+.arena-hud .ring { width: 62%; height: 1.4cqw; margin: 1.6cqw auto 0; background: #ffffff28; border-radius: 1cqw; overflow: hidden; }
+.arena-hud .ring i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #fb923c, #fde68a); }
+.arena-hud ol { margin-top: 1.4cqw; list-style: none; font-size: 2.8cqw; line-height: 1.45; opacity: .92; }

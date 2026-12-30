@@ -1,0 +1,12 @@
+.trivia { --a: #8b2250; --b: #1a0a14; --title: #fda4af; --bar: #fb7185; }
+.trivia .question { font-size: 4.4cqw; font-weight: 700; line-height: 1.25; min-height: 16cqw; display: grid; place-items: center; }
+.trivia .options { width: 100%; display: flex; flex-direction: column; gap: 1.6cqw; }
+.trivia .opt { position: relative; display: flex; align-items: center; gap: 2cqw; padding: 2.2cqw 2.4cqw; text-align: left; background: #ffffff14; border: 1px solid #ffffff22; border-radius: 2.4cqw; overflow: hidden; }
+.trivia .opt i { position: absolute; inset: 0 auto 0 0; background: #fb718555; transition: width .3s; }
+.trivia .opt > * { position: relative; }
+.trivia .key { display: grid; place-items: center; width: 6.2cqw; height: 6.2cqw; border-radius: 1.6cqw; background: #fb7185; color: #1a0a14; font-weight: 800; font-size: 3.4cqw; }
+.trivia .text { flex: 1; font-size: 3.5cqw; }
+.trivia .opt em { font-style: normal; font-weight: 700; opacity: .85; font-size: 3.2cqw; }
+.trivia .opt.off { opacity: .25; text-decoration: line-through; }
+.trivia .opt.right { background: #16a34a66; border-color: #4ade80; }
+.trivia .opt.wrong { opacity: .45; }

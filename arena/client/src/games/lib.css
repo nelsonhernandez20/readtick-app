@@ -1,0 +1,14 @@
+/* Base de los juegos hechos con DOM. Las medidas van en cqw para que se vean
+   igual en la vista previa y al capturar la ventana en OBS. */
+.quiz { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 2.2cqw; padding: 24cqw 3.2cqw 28cqw; text-align: center; background: radial-gradient(circle at 50% 25%, var(--a, #3b2a6b), var(--b, #120c24) 75%); }
+.quiz h2 { font-size: 4.6cqw; letter-spacing: .12em; color: var(--title, #c4b5fd); }
+.quiz .timer { width: 74%; height: 1.5cqw; background: #ffffff22; border-radius: 1cqw; flex: none; }
+.quiz .timer i { display: block; height: 100%; width: 100%; background: var(--bar, #a78bfa); border-radius: 1cqw; }
+.quiz .clock, .quiz .meta { font-size: 3.2cqw; font-weight: 700; color: #f6ecd9; }
+.quiz .hint { opacity: .78; font-size: 3.1cqw; }
+.quiz .ranking { list-style-position: inside; font-size: 3.3cqw; line-height: 1.7; }
+.quiz .letters { display: flex; flex-wrap: wrap; gap: .8cqw; justify-content: center; width: 100%; }
+.quiz .letters b { flex: 1; max-width: 8.4cqw; min-width: 5.2cqw; height: 10cqw; display: grid; place-items: center; font-size: 4.8cqw; background: #f6ecd9; color: #1b1330; border-radius: 1.2cqw; }
+.quiz .letters b.gap { background: none; max-width: 3cqw; min-width: 2cqw; }
+.quiz.golden .letters b { background: #ffd23f; box-shadow: 0 0 2.4cqw #ffd23f; }
+.quiz.golden h2 { color: #ffd23f; text-shadow: 0 0 2.4cqw #ffd23f88; }

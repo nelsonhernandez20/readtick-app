@@ -3,6 +3,19 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ['tiktok-live-connector', 'protobufjs'],
   },
+  async rewrites() {
+    if (process.env.NODE_ENV === 'development') {
+      return [
+        { source: '/arena', destination: 'http://127.0.0.1:5174/arena/index.html' },
+        { source: '/arena/', destination: 'http://127.0.0.1:5174/arena/index.html' },
+        { source: '/arena/:path*', destination: 'http://127.0.0.1:5174/arena/:path*' },
+      ];
+    }
+    return [
+      { source: '/arena', destination: '/arena/index.html' },
+      { source: '/arena/', destination: '/arena/index.html' },
+    ];
+  },
   async headers() {
     return [
       {

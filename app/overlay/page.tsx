@@ -54,6 +54,10 @@ function OverlayContent() {
           return;
         }
 
+        if ((data as { type?: string }).type === 'member') {
+          return;
+        }
+
         if (data.type === 'chat') {
           const commentText = (data.comment || (data as any).content || '').trim();
           if (!commentText) return;

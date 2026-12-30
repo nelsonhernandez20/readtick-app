@@ -1,0 +1,13 @@
+/* Medidas en cqw (1% del ancho del cuadro de juego) para que escalen con la captura */
+.castle-hud { position: absolute; left: 2.2cqw; top: 27cqw; width: 40cqw; background: rgba(20,14,26,.78); border: 1px solid #6b5330; border-radius: 2.8cqw; padding: 2.2cqw; pointer-events: none; }
+.castle-hud .bar { position: relative; height: 4.6cqw; background: #2a1016; border-radius: 1.4cqw; overflow: hidden; }
+.castle-hud .fill { height: 100%; width: 100%; background: linear-gradient(#ff6b5e, #b3261e); transition: width .2s; }
+.castle-hud .hp { position: absolute; inset: 0; text-align: center; font-size: 3.1cqw; line-height: 4.6cqw; font-weight: 700; }
+.castle-hud .stats { display: flex; flex-wrap: wrap; gap: 1.5cqw 3.2cqw; margin-top: 2cqw; font-size: 4.6cqw; font-weight: 700; }
+.castle-hud .stats > span { display: inline-flex; align-items: center; gap: .3em; }
+.castle-hud .stats .i { color: #ffd76a; stroke-width: 2.2; }
+.castle-hud .stats span:nth-child(2) .i { color: #8ee08a; }
+.castle-hud .chaos { color: #ffa23c; }
+.castle-hud .chaos .i { color: #ffa23c; }
+.castle-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqw; background: rgba(8,4,12,.7); }
+.castle-over h1 { font-size: 9cqw; color: #ff6b5e; }

@@ -1,0 +1,11 @@
+.words { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 2.2cqw; padding: 24cqw 3.2cqw 28cqw; background: radial-gradient(circle at 50% 25%, #3b2a6b, #120c24 75%); text-align: center; }
+.words h2 { font-size: 4.6cqw; letter-spacing: .12em; color: #c4b5fd; }
+.words .category { font-size: 3.6cqw; color: #ffd76a; font-weight: 700; }
+.words .letters { display: flex; gap: .8cqw; justify-content: center; width: 100%; }
+.words .letters b { flex: 1; max-width: 9cqw; height: 11cqw; display: grid; place-items: center; font-size: 5.2cqw; background: #f6ecd9; color: #1b1330; border-radius: 1.2cqw; }
+.words.golden .letters b { background: #ffd23f; box-shadow: 0 0 2.4cqw #ffd23f; }
+.words .timer { width: 74%; height: 1.5cqw; background: #ffffff22; border-radius: 1cqw; }
+.words .timer i { display: block; height: 100%; background: #a78bfa; border-radius: 1cqw; }
+.words .meta, .words .clock { font-size: 3.2cqw; font-weight: 700; }
+.words .hint { opacity: .78; font-size: 3.1cqw; }
+.words .ranking { list-style-position: inside; font-size: 3.3cqw; line-height: 1.7; }
