@@ -7,6 +7,15 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.0.7',
+    date: '30 dic 2025',
+    title: 'Spotify en Android (beta)',
+    items: [
+      'Ajustes → Integraciones: conectar Spotify vía web (PRO), ventana de chat tras regalo y reglas «pedir canción».',
+      'El LIVE en el teléfono puede encolar canciones contra la API de ReadTik (Premium + cuenta conectada en la web).',
+    ],
+  },
+  {
     version: '1.0.6',
     date: '23 dic 2025',
     title: 'Efectos, TTS más estable y regalos sin duplicar',
