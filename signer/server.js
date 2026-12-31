@@ -68,7 +68,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', uptime: process.uptime() });
+  res.json({ status: 'ok', uptime: process.uptime(), commit: process.env.RENDER_GIT_COMMIT || '' });
 });
 
 // TikTok URL Signature Endpoint (required by tiktok-live-connector)

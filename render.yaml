@@ -39,6 +39,12 @@ services:
     plan: free
     region: ohio
     rootDir: signer
+    # Sin esto Render solo redespliega si cambia signer/, y Studio se queda con un Arena viejo
+    buildFilter:
+      paths:
+        - signer/**
+        - arena/**
+        - render.yaml
     buildCommand: cd .. && corepack enable && pnpm install --frozen-lockfile && npm --prefix arena install --include=dev && npm --prefix arena run build && cp -r public/arena signer/arena && cd signer && (npm ci || npm install)
     startCommand: npm start
     healthCheckPath: /health
