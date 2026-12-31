@@ -3,6 +3,13 @@ html, body { height: 100%; overflow: hidden; background: #000; color: #f6ecd9; f
 [hidden] { display: none !important; }
 /* Formato vertical 9:16, centrado */
 body { display: flex; align-items: center; justify-content: center; }
+body.broadcast { display: block; }
+body.broadcast #frame {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+}
 /* El cuadro es un contenedor: los textos y iconos usan cqw (1cqw = 1% del ancho del cuadro),
    así se ven igual de grandes en la vista previa y al capturar la ventana en OBS. */
 #frame { container-type: inline-size; position: relative; width: min(100vw, 100vh * 9 / 16); height: min(100vh, 100vw * 16 / 9); overflow: hidden; background: #141029; }

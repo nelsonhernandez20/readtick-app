@@ -96,19 +96,26 @@ export function mount({ stage, ui }) {
       camera.updateProjectionMatrix();
       offset.set(0, 17, 15).multiplyScalar(Math.max(1, Math.min(1.7, 1.2 / camera.aspect)));
     },
-    update(dt, keys) {
-      const axis = (positive, negative) => Number(positive.some((k) => keys.has(k))) - Number(negative.some((k) => keys.has(k)));
+    renderFrame(dt) {
       time += dt;
-      game.update(dt, {
-        x: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
-        z: axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']),
-      });
       world.update(time);
       effects.update(dt);
       focus.lerp(game.player.position, 1 - Math.exp(-6 * dt)).setY(0);
       camera.position.copy(focus).add(offset);
       camera.lookAt(focus.x, 0, focus.z - 2);
       renderer.render(scene, camera);
+    },
+    update(dt, keys) {
+      const axis = (positive, negative) => Number(positive.some((k) => keys.has(k))) - Number(negative.some((k) => keys.has(k)));
+      game.update(dt, {
+        x: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+        z: axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']),
+      });
+      this.renderFrame(dt);
+    },
+    /** TikTok Studio (view=1): solo dibuja; la lógica viene del panel por sync. */
+    updateBroadcast(dt) {
+      this.renderFrame(dt);
     },
     destroy() {
       clearInterval(countdown);

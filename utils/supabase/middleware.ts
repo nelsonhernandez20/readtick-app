@@ -43,6 +43,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/api/tiktok') ||
     pathname.startsWith('/api/arena') ||
     pathname.startsWith('/api/integrations/spotify/callback') ||
+    pathname === '/arena/play.html' ||
     (pathname.startsWith('/arena/') && pathname !== '/arena/index.html') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/_next') ||

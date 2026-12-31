@@ -25,6 +25,9 @@ const ui = createOverlayUI();
 const socket = createBus();
 const isViewer = new URLSearchParams(location.search).get('view') === '1';
 let lastSyncPost = 0;
+let lastSyncAt = 0;
+
+if (isViewer) document.body.classList.add('broadcast');
 
 // Varias pestañas / Studio + navegador = varios juegos; solo eventos TikTok se comparten.
 (() => {
@@ -128,7 +131,10 @@ socket.on('restart', () => current?.instance.restart());
 
 socket.on('sync', ({ game, state }) => {
   if (!isViewer || !current?.instance.importSync || game !== current.id) return;
+  lastSyncAt = performance.now();
   current.instance.importSync(state);
+  const hint = document.getElementById('multi-hint');
+  if (hint) hint.hidden = true;
 });
 
 socket.on('game', (event) => {
@@ -156,8 +162,14 @@ socket.on('game', (event) => {
   }
 });
 
-const resize = () => current?.instance.resize(frame.clientWidth, frame.clientHeight);
+const resize = () => {
+  const w = frame.clientWidth || window.innerWidth;
+  const h = frame.clientHeight || window.innerHeight;
+  if (w > 0 && h > 0) current?.instance.resize(w, h);
+};
 window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(frame);
+requestAnimationFrame(resize);
 
 // Teclado: 1-7 simulan; el resto lo recibe el juego
 const SIM_KEYS = ['join', 'gift_small', 'gift_medium', 'gift_large', 'likes', 'follow', 'chat'];
@@ -180,7 +192,16 @@ function loop(now) {
   last = now;
   if (current) {
     if (isViewer) {
-      current.instance.update(dt, new Set());
+      if (current.instance.updateBroadcast) current.instance.updateBroadcast(dt);
+      else current.instance.update(dt, new Set());
+      if (lastSyncAt === 0 && now > 4000) {
+        const hint = document.getElementById('multi-hint');
+        if (hint && hint.hidden) {
+          hint.hidden = false;
+          hint.textContent =
+            'Sin señal del panel. En readtik-web → Arena: conecta el LIVE, elige Castillo y juega en la vista previa de la derecha (deja esa pestaña abierta).';
+        }
+      }
     } else {
       current.instance.update(dt, keys);
       if (config?.game === 'castle' && current.instance.exportSync) {
