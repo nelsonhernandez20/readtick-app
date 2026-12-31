@@ -28,7 +28,10 @@ const isViewer = new URLSearchParams(location.search).get('view') === '1';
 let lastSyncPost = 0;
 let lastSyncAppliedVer = 0;
 let lastSyncAppliedAt = 0;
-let hostSyncVer = 0;
+let lastSyncWall = 0;
+// Basado en la hora para que siga creciendo aunque se recargue el panel
+const hostId = Date.now();
+let hostSyncVer = hostId;
 
 if (isViewer) document.body.classList.add('broadcast');
 
@@ -40,12 +43,7 @@ if (isViewer) document.body.classList.add('broadcast');
   const tabId = crypto.randomUUID();
   const peers = new Set([tabId]);
   const refresh = () => {
-    if (isViewer) {
-      hint.hidden = false;
-      hint.textContent =
-        'Modo transmisión: muestra lo que juegas en la vista previa del panel Arena (misma cuenta conectada).';
-      return;
-    }
+    if (isViewer) return; // en Studio el aviso lo gestiona el bucle, según haya señal o no
     if (peers.size <= 1) {
       hint.hidden = true;
       return;
@@ -111,8 +109,7 @@ async function applyViewerSync(game, state, meta = {}) {
   current?.instance.importSync?.(state);
   if (ver > 0) lastSyncAppliedVer = ver;
   if (at > 0) lastSyncAppliedAt = at;
-  const hint = document.getElementById('multi-hint');
-  if (hint) hint.hidden = true;
+  lastSyncWall = performance.now();
 }
 
 function dispatch(actionId, event) {
@@ -236,25 +233,22 @@ function loop(now) {
     if (isViewer) {
       if (current.instance.updateBroadcast) current.instance.updateBroadcast(dt);
       else current.instance.update(dt, new Set());
-      if (lastSyncAppliedAt === 0 && lastSyncAppliedVer === 0 && now > 4000) {
-        const hint = document.getElementById('multi-hint');
-        if (hint && hint.hidden) {
-          hint.hidden = false;
-          hint.textContent =
-            'Sin señal del panel. En readtik-web → Arena: conecta el LIVE, elige Castillo y juega en la vista previa de la derecha (deja esa pestaña abierta).';
-        }
+      const hint = document.getElementById('multi-hint');
+      if (hint) {
+        hint.hidden = current.id !== 'castle' || now - lastSyncWall < 4000;
+        if (!hint.hidden) hint.textContent = 'Juego en pausa';
       }
     } else {
       current.instance.update(dt, keys);
       if (config?.game === 'castle' && current.instance.exportSync) {
         if (now - lastSyncPost > 70) {
           lastSyncPost = now;
-          hostSyncVer += 1;
+          hostSyncVer = Math.max(hostSyncVer + 1, Date.now());
           const endpoint = arenaSyncEndpoint();
           fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ game: 'castle', state: current.instance.exportSync(), ver: hostSyncVer }),
+            body: JSON.stringify({ game: 'castle', state: current.instance.exportSync(), ver: hostSyncVer, host: hostId }),
           }).catch(() => {});
         }
       }

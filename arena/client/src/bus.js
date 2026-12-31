@@ -46,6 +46,7 @@ export function createBus() {
   let live = null;
   let liveUser = '';
   let channel = null;
+  let retry = null;
 
   const openChannel = () => {
     if (channel) return;
@@ -71,6 +72,7 @@ export function createBus() {
   };
 
   const leaveLive = (announce) => {
+    clearTimeout(retry);
     live?.close();
     live = null;
     liveUser = '';
@@ -88,6 +90,7 @@ export function createBus() {
     const clean = String(username || '').trim().replace(/^@/, '');
     if (!clean) return;
     if (!announce && live && liveUser === clean) return;
+    clearTimeout(retry);
     live?.close();
     liveUser = clean;
     fire('status', { status: 'connecting', message: `Conectando con @${clean}...` });
@@ -114,7 +117,9 @@ export function createBus() {
     live.onerror = () => {
       live?.close();
       live = null;
-      fire('status', { status: 'error', message: 'Conexión perdida con el servidor. Vuelve a conectar.' });
+      fire('status', { status: 'error', message: 'Conexión perdida con el servidor. Reintentando...' });
+      clearTimeout(retry);
+      retry = setTimeout(() => joinLive(clean, false), 3500);
     };
     if (announce) {
       sessionStorage.setItem('readtik_live_user', clean);

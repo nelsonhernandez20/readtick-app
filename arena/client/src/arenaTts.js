@@ -23,7 +23,8 @@ const DEFAULT = {
 let settings = loadSettings();
 let queue = [];
 let speaking = false;
-let unlocked = false;
+let watchdog = null;
+let current = null; // referencia viva: sin ella Chrome puede perder el evento `end`
 let voices = [];
 
 function loadSettings() {
@@ -80,45 +81,51 @@ function processQueue() {
   utter.volume = Math.max(0.1, Math.min(1, settings.volume ?? 1));
   const voice = pickVoice();
   if (voice) utter.voice = voice;
-  utter.onend = () => {
+  utter.lang = voice?.lang || 'es-ES';
+  current = utter;
+  const done = () => {
+    if (current !== utter) return;
+    clearTimeout(watchdog);
+    current = null;
     speaking = false;
-    processQueue();
+    setTimeout(processQueue, 120);
   };
-  utter.onerror = () => {
-    speaking = false;
-    processQueue();
-  };
+  utter.onend = done;
+  utter.onerror = done;
+  // Si Chrome se queda colgado, se descarta la frase y sigue con la cola
+  watchdog = setTimeout(() => {
+    speechSynthesis.cancel();
+    done();
+  }, 15000);
   try {
     speechSynthesis.speak(utter);
   } catch {
-    speaking = false;
-    processQueue();
+    done();
   }
 }
 
-function speak(text, priority = false) {
+/** Inicio mantiene este bloqueo mientras lee; así no se oye todo dos veces. */
+async function readerIsSpeaking() {
+  try {
+    const { held } = await navigator.locks.query();
+    return held.some((lock) => lock.name === 'readtik-voice');
+  } catch {
+    return false;
+  }
+}
+
+async function speak(text, priority = false) {
   settings = loadSettings();
   if (!settings.enabled || !text?.trim() || typeof speechSynthesis === 'undefined') return;
-  if (!unlocked) return;
+  // El navegador exige un clic o tecla; jugar en la vista previa también cuenta
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  if (await readerIsSpeaking()) return;
   if (priority) queue.unshift(text);
   else {
     if (queue.length > 12) queue.splice(0, 4);
     queue.push(text);
   }
   processQueue();
-}
-
-export function unlockArenaTts() {
-  if (unlocked || typeof speechSynthesis === 'undefined') return;
-  unlocked = true;
-  try {
-    speechSynthesis.resume();
-    const ping = new SpeechSynthesisUtterance(' ');
-    ping.volume = 0.01;
-    speechSynthesis.speak(ping);
-  } catch {
-    // ignore
-  }
 }
 
 export function bindArenaTts(socket) {
@@ -132,10 +139,6 @@ export function bindArenaTts(socket) {
   window.addEventListener('storage', (e) => {
     if (e.key === 'tf_tts_settings') settings = loadSettings();
   });
-
-  const tryUnlock = () => unlockArenaTts();
-  window.addEventListener('click', tryUnlock, { passive: true });
-  window.addEventListener('keydown', tryUnlock, { passive: true });
 
   socket.on('game', (event) => {
     settings = loadSettings();

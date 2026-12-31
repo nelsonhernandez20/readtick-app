@@ -283,7 +283,7 @@ export function createGame({ scene, world, effects, ui }) {
   function exportSync() {
     return {
       hp: state.hp,
-      coins: state.coins,
+      score: state.coins, // contador; `coins` es la lista de monedas del suelo
       over: state.over,
       time: state.time,
       chaosUntil: state.chaosUntil,
@@ -321,9 +321,10 @@ export function createGame({ scene, world, effects, ui }) {
 
   function importSync(snap) {
     if (!snap) return;
+    const wasOver = state.over;
     Object.assign(state, {
       hp: snap.hp ?? state.hp,
-      coins: snap.coins ?? state.coins,
+      coins: Number(snap.score) || 0,
       over: Boolean(snap.over),
       time: snap.time ?? state.time,
       chaosUntil: snap.chaosUntil ?? state.chaosUntil,
@@ -386,8 +387,8 @@ export function createGame({ scene, world, effects, ui }) {
       c.userData.fall = s.fall ?? 0;
     }
 
-    if (state.over) ui.gameOver(state.coins);
-    else ui.gameOver(null);
+    // Solo al cambiar: si no, la cuenta atrás se reiniciaría en cada sync
+    if (state.over !== wasOver) ui.gameOver(state.over ? state.coins : null);
     refresh();
     updateBroadcastVisuals(0);
   }

@@ -16,7 +16,7 @@ if (fs.existsSync(arenaDir)) {
 }
 
 // Un solo proceso en signer: estado del juego para Studio (evita tirones por instancias en readtik-web).
-let arenaSync = { game: '', state: null, at: 0, ver: 0 };
+let arenaSync = { game: '', state: null, at: 0, ver: 0, host: 0 };
 
 app.options('/arena/sync', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -42,15 +42,18 @@ app.get('/arena/sync', (req, res) => {
 
 app.post('/arena/sync', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  const { game, state, ver } = req.body || {};
+  const { game, state, ver, host } = req.body || {};
   if (!game || state === undefined) {
     return res.status(400).json({ ok: false, error: 'Faltan game o state' });
   }
   const incoming = Number(ver) || 0;
-  if (arenaSync.state && incoming > 0 && incoming < arenaSync.ver) {
+  const hostId = Number(host) || 0;
+  // Con dos paneles abiertos manda el último; si se cierra, a los 3 s vuelve a mandar el otro.
+  const fresh = arenaSync.state && Date.now() - arenaSync.at < 3000;
+  if (fresh && (hostId < arenaSync.host || (hostId === arenaSync.host && incoming > 0 && incoming < arenaSync.ver))) {
     return res.json({ ok: true, skipped: true, ver: arenaSync.ver });
   }
-  arenaSync = { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1 };
+  arenaSync = { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId };
   return res.json({ ok: true, ver: arenaSync.ver });
 });
 

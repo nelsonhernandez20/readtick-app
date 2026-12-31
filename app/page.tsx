@@ -551,6 +551,10 @@ export default function ReadTikApp() {
     ]
   );
 
+  // La conexión dura horas: usar siempre los ajustes actuales, no los de cuando se conectó
+  const handleIncomingEventRef = useRef(handleIncomingEvent);
+  handleIncomingEventRef.current = handleIncomingEvent;
+
   const openEventSource = useCallback(
     (clean: string) => {
       if (eventSourceRef.current) {
@@ -587,7 +591,7 @@ export default function ReadTikApp() {
             setStatus('connected');
             if (data.message) setStatusMessage(data.message);
           }
-          handleIncomingEvent(data);
+          handleIncomingEventRef.current(data);
         } catch (err) {
           console.error('Error parsing SSE payload:', err);
         }
@@ -606,8 +610,28 @@ export default function ReadTikApp() {
         }, 3500);
       };
     },
-    [handleIncomingEvent]
+    []
   );
+
+  // Mientras Inicio lee en voz alta, Arena calla (ver arena/client/src/arenaTts.js)
+  useEffect(() => {
+    if (status !== 'connected' || !ttsSettings.enabled || !navigator.locks) return;
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    const abort = new AbortController();
+    let release = () => {};
+    navigator.locks
+      .request('readtik-voice', { mode: 'shared', signal: abort.signal }, () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+          if (abort.signal.aborted) resolve();
+        })
+      )
+      .catch(() => {});
+    return () => {
+      abort.abort();
+      release();
+    };
+  }, [status, ttsSettings.enabled]);
 
   // Connect to live stream via SSE
   const connectToStream = (targetUser: string) => {
@@ -640,7 +664,8 @@ export default function ReadTikApp() {
     isConnectingOrConnectedRef.current = false;
     lastChatTtsRef.current = [];
     const currentTarget = (username || '').trim().replace(/^@/, '');
-    if (currentTarget) {
+    // Al reconectar no: cerraría también la conexión de Arena con el mismo usuario
+    if (currentTarget && clearLiveUser) {
       fetch(`/api/tiktok/stream?username=${encodeURIComponent(currentTarget)}`, {
         method: 'POST',
       }).catch(() => {});
