@@ -118,6 +118,8 @@ h2 small, h2 span { font-weight: 400; }
 #dock button.on { color: var(--accent); background: rgba(185, 255, 102, .1); }
 .action .test { grid-column: 2; justify-self: start; margin-top: 6px; padding: 4px 8px; font-size: 12px; }
 .hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.hint.warn { color: #ffd76a; }
+.hint.warn strong { color: #B9FF66; }
 #connect, .copy { display: flex; flex-wrap: wrap; gap: 8px; }
 #connect input, .copy input { flex: 1; min-width: 0; }
 #sim { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }

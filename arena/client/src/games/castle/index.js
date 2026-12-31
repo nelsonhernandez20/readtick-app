@@ -115,6 +115,8 @@ export function mount({ stage, ui }) {
       renderer.dispose();
       renderer.forceContextLoss();
     },
+    exportSync: () => game.exportSync(),
+    importSync: (snap) => game.importSync(snap),
     debug: () => game,
   };
 }

@@ -5,6 +5,7 @@ type ChannelMessage =
   | { channel: 'config'; config: ReturnType<typeof getArenaConfig> }
   | { channel: 'gifts'; gifts: Record<string, never> }
   | { channel: 'game'; event: unknown }
+  | { channel: 'sync'; game: string; state: unknown }
   | { channel: 'restart' }
   | { channel: 'auto'; running: boolean }
   | { channel: 'live'; username: string };
@@ -29,6 +30,13 @@ const runtime: ArenaRuntime = runtimeGlobal.__readtikArenaRuntime ?? {
 runtimeGlobal.__readtikArenaRuntime = runtime;
 
 const clients = runtime.clients;
+
+let latestSync: { game: string; state: unknown; at: number } | null = null;
+
+export function setArenaSync(game: string, state: unknown) {
+  latestSync = { game, state, at: Date.now() };
+  broadcastArena({ channel: 'sync', game, state });
+}
 
 export function arenaState() {
   return {
@@ -104,6 +112,9 @@ export function subscribeArenaChannel(signal: AbortSignal): Response {
       send({ channel: 'gifts', gifts: {} });
       send({ channel: 'auto', running: state.auto });
       send({ channel: 'live', username: state.liveUsername });
+      if (latestSync && Date.now() - latestSync.at < 5000) {
+        send({ channel: 'sync', game: latestSync.game, state: latestSync.state });
+      }
       heartbeat = setInterval(() => {
         if (closed) return;
         try {

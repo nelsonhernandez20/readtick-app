@@ -269,6 +269,105 @@ export function createGame({ scene, world, effects, ui }) {
     }
   }
 
+  function exportSync() {
+    return {
+      hp: state.hp,
+      coins: state.coins,
+      over: state.over,
+      time: state.time,
+      chaosUntil: state.chaosUntil,
+      hurtUntil: state.hurtUntil,
+      vy: state.vy,
+      attackAt: state.attackAt,
+      player: {
+        x: knight.root.position.x,
+        y: knight.root.position.y,
+        z: knight.root.position.z,
+        ry: knight.root.rotation.y,
+        visible: knight.root.visible,
+      },
+      sword: { x: knight.sword.rotation.x, y: knight.sword.rotation.y },
+      goblins: goblins.map((g) => ({
+        x: g.root.position.x,
+        y: g.root.position.y,
+        z: g.root.position.z,
+        ry: g.root.rotation.y,
+        name: g.name,
+        color: g.color,
+        born: g.born,
+        speed: g.speed,
+      })),
+      coins: coins.map((c) => ({
+        x: c.position.x,
+        y: c.position.y,
+        z: c.position.z,
+        ry: c.rotation.y,
+        fall: c.userData.fall || 0,
+      })),
+    };
+  }
+
+  function importSync(snap) {
+    if (!snap) return;
+    Object.assign(state, {
+      hp: snap.hp ?? state.hp,
+      coins: snap.coins ?? state.coins,
+      over: Boolean(snap.over),
+      time: snap.time ?? state.time,
+      chaosUntil: snap.chaosUntil ?? state.chaosUntil,
+      hurtUntil: snap.hurtUntil ?? state.hurtUntil,
+      vy: snap.vy ?? 0,
+      attackAt: snap.attackAt ?? state.attackAt,
+    });
+    if (snap.player) {
+      knight.root.position.set(snap.player.x, snap.player.y, snap.player.z);
+      knight.root.rotation.y = snap.player.ry ?? 0;
+      knight.root.visible = snap.player.visible !== false;
+    }
+    if (snap.sword) knight.sword.rotation.set(snap.sword.x ?? 0, snap.sword.y ?? 0, 0);
+
+    while (goblins.length > (snap.goblins?.length || 0)) {
+      removeGoblin(goblins.pop());
+    }
+    while (goblins.length < (snap.goblins?.length || 0)) {
+      const s = snap.goblins[goblins.length];
+      const goblin = createGoblin(s?.name || 'duende', s?.color || '#63b146');
+      goblin.root.position.set(s?.x ?? 0, s?.y ?? 0, s?.z ?? 0);
+      goblin.born = s?.born ?? state.time;
+      goblin.speed = s?.speed ?? RULES.goblinSpeed;
+      scene.add(goblin.root);
+      goblins.push(goblin);
+    }
+    for (let i = 0; i < goblins.length; i++) {
+      const g = goblins[i];
+      const s = snap.goblins[i];
+      if (!s) continue;
+      g.root.position.set(s.x, s.y ?? 0, s.z);
+      g.root.rotation.y = s.ry ?? 0;
+      g.born = s.born ?? state.time;
+      g.speed = s.speed ?? g.speed;
+    }
+
+    while (coins.length > (snap.coins?.length || 0)) {
+      scene.remove(coins.pop());
+    }
+    while (coins.length < (snap.coins?.length || 0)) {
+      spawnCoin(.7);
+    }
+    for (let i = 0; i < coins.length; i++) {
+      const c = coins[i];
+      const s = snap.coins[i];
+      if (!s) continue;
+      c.position.set(s.x, s.y, s.z);
+      c.rotation.y = s.ry ?? 0;
+      c.userData.fall = s.fall ?? 0;
+    }
+
+    if (state.over) ui.gameOver(state.coins);
+    else ui.gameOver(null);
+    refresh();
+  }
+
   reset();
-  return { update, handle, jump, attack, reset, state, player: knight.root, goblins, coins };
+  return { update, handle, jump, attack, reset, state, player: knight.root, goblins, coins, exportSync, importSync };
 }

@@ -240,7 +240,9 @@ socket.on('status', ({ status, message }) => {
   } else {
     $('overlay-url').value = playUrl();
     const preview = $('preview');
-    if (preview && preview.getAttribute('src') !== playUrl()) preview.src = playUrl();
+    const hostSrc = playUrl();
+    if (preview && preview.getAttribute('src') !== hostSrc) preview.src = hostSrc;
+    $('overlay-url').value = broadcastUrl();
   }
 });
 socket.on('viewers', (count) => {
@@ -273,7 +275,11 @@ $('connect').onsubmit = (e) => {
   socket.emit('tiktok:connect', $('username').value);
 };
 $('disconnect-btn').onclick = () => socket.emit('tiktok:disconnect');
-$('username').oninput = () => { $('overlay-url').value = playUrl(); };
+$('username').oninput = () => {
+  $('overlay-url').value = broadcastUrl();
+  const preview = $('preview');
+  if (preview) preview.src = playUrl();
+};
 if (savedUser && (sessionStorage.getItem('readtik_live_user') || localStorage.getItem('readtik_live_user'))) {
   socket.emit('tiktok:connect', savedUser);
 }
@@ -282,20 +288,28 @@ window.addEventListener('storage', (event) => {
   const next = (event.newValue || '').trim().replace(/^@/, '');
   if (!next) return;
   $('username').value = next;
-  $('overlay-url').value = playUrl();
+  $('overlay-url').value = broadcastUrl();
   socket.emit('tiktok:connect', next);
 });
 
 const playOrigin = () => (location.port === '5174' ? `${location.protocol}//${location.hostname}:3000` : location.origin);
-const playUrl = () => {
+const playBase = () => {
   const url = new URL('/arena/play.html', playOrigin());
   const user = ($('username').value || savedUser).trim().replace(/^@/, '');
   if (user) url.searchParams.set('username', user);
+  return url;
+};
+/** Vista previa del panel: aquí juegas (host). */
+const playUrl = () => playBase().href;
+/** TikTok Studio / OBS: solo muestra lo del host (view=1). */
+const broadcastUrl = () => {
+  const url = playBase();
+  url.searchParams.set('view', '1');
   return url.href;
 };
 
 // URL del juego para OBS
-$('overlay-url').value = playUrl();
+$('overlay-url').value = broadcastUrl();
 $('copy-url').onclick = async () => {
   const input = $('overlay-url');
   try {

@@ -23,6 +23,52 @@ const frame = document.getElementById('frame');
 const stage = document.getElementById('stage');
 const ui = createOverlayUI();
 const socket = createBus();
+const isViewer = new URLSearchParams(location.search).get('view') === '1';
+let lastSyncPost = 0;
+
+// Varias pestañas / Studio + navegador = varios juegos; solo eventos TikTok se comparten.
+(() => {
+  const hint = document.getElementById('multi-hint');
+  if (!hint) return;
+  const bc = new BroadcastChannel('readtik-arena-play');
+  const tabId = crypto.randomUUID();
+  const peers = new Set([tabId]);
+  const refresh = () => {
+    if (isViewer) {
+      hint.hidden = false;
+      hint.textContent =
+        'Modo transmisión: muestra lo que juegas en la vista previa del panel Arena (misma cuenta conectada).';
+      return;
+    }
+    if (peers.size <= 1) {
+      hint.hidden = true;
+      return;
+    }
+    hint.hidden = false;
+    hint.textContent =
+      `Hay ${peers.size} ventanas del juego. Juega en la vista previa del panel; en TikTok Studio usa la URL copiada (termina en view=1).`;
+  };
+  bc.onmessage = ({ data }) => {
+    if (!data?.id) return;
+    if (data.type === 'ping') {
+      peers.add(data.id);
+      bc.postMessage({ type: 'pong', id: tabId, to: data.id });
+      refresh();
+    } else if (data.type === 'pong' && data.to === tabId) {
+      peers.add(data.id);
+      refresh();
+    }
+  };
+  const ping = () => {
+    peers.clear();
+    peers.add(tabId);
+    bc.postMessage({ type: 'ping', id: tabId });
+    setTimeout(refresh, 400);
+  };
+  ping();
+  setInterval(ping, 8000);
+  window.addEventListener('pagehide', () => bc.close());
+})();
 
 let current = null; // { id, instance }
 let loading = null;
@@ -80,7 +126,13 @@ socket.on('gifts', (next) => {
 
 socket.on('restart', () => current?.instance.restart());
 
+socket.on('sync', ({ game, state }) => {
+  if (!isViewer || !current?.instance.importSync || game !== current.id) return;
+  current.instance.importSync(state);
+});
+
 socket.on('game', (event) => {
+  if (isViewer) return;
   if (event.type === 'member') dispatch('join', event);
   else if (event.type === 'follow') dispatch('follow', event);
   else if (event.type === 'chat') dispatch('chat', event);
@@ -111,6 +163,7 @@ window.addEventListener('resize', resize);
 const SIM_KEYS = ['join', 'gift_small', 'gift_medium', 'gift_large', 'likes', 'follow', 'chat'];
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
+  if (isViewer) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   const sim = e.code.startsWith('Digit') && SIM_KEYS[Number(e.code.slice(5)) - 1];
@@ -125,7 +178,23 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min((now - last) / 1000, .05);
   last = now;
-  current?.instance.update(dt, keys);
+  if (current) {
+    if (isViewer) {
+      current.instance.update(dt, new Set());
+    } else {
+      current.instance.update(dt, keys);
+      if (config?.game === 'castle' && current.instance.exportSync) {
+        if (now - lastSyncPost > 70) {
+          lastSyncPost = now;
+          fetch('/api/arena/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ game: 'castle', state: current.instance.exportSync() }),
+          }).catch(() => {});
+        }
+      }
+    }
+  }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

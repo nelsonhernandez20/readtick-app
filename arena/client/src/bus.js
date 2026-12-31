@@ -55,6 +55,7 @@ export function createBus() {
         if (data.channel === 'config') fire('config', data.config);
         else if (data.channel === 'gifts') fire('gifts', data.gifts || {});
         else if (data.channel === 'game') fire('game', data.event);
+        else if (data.channel === 'sync') fire('sync', data);
         else if (data.channel === 'restart') fire('restart');
         else if (data.channel === 'auto') fire('sim:auto', data.running);
         else if (data.channel === 'live') {
@@ -124,8 +125,10 @@ export function createBus() {
   };
 
   openChannel();
-  const fromQuery = new URLSearchParams(location.search).get('username');
-  if (fromQuery) joinLive(fromQuery, false);
+  const search = new URLSearchParams(location.search);
+  const isViewOnly = search.get('view') === '1';
+  const fromQuery = search.get('username');
+  if (fromQuery && !isViewOnly) joinLive(fromQuery, false);
 
   return {
     on(name, fn) {
