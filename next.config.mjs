@@ -19,6 +19,14 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/api/arena/:path*',
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' },
+          { key: 'Access-Control-Allow-Headers', value: 'Content-Type' },
+        ],
+      },
+      {
         source: '/downloads/ReadTik.apk',
         headers: [
           {

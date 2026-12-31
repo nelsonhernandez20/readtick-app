@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
+const fs = require('fs');
 const xbogus = require('xbogus');
 
 const app = express();
@@ -7,6 +9,50 @@ const PORT = process.env.PORT || 8080;
 
 app.use(cors());
 app.use(express.json());
+
+const arenaDir = path.join(__dirname, 'arena');
+if (fs.existsSync(arenaDir)) {
+  app.use('/arena', express.static(arenaDir));
+}
+
+// Un solo proceso en signer: estado del juego para Studio (evita tirones por instancias en readtik-web).
+let arenaSync = { game: '', state: null, at: 0, ver: 0 };
+
+app.options('/arena/sync', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.status(204).end();
+});
+
+app.get('/arena/sync', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  if (!arenaSync.state || Date.now() - arenaSync.at > 15_000) {
+    return res.json({ ok: false });
+  }
+  return res.json({
+    ok: true,
+    game: arenaSync.game,
+    state: arenaSync.state,
+    at: arenaSync.at,
+    ver: arenaSync.ver,
+  });
+});
+
+app.post('/arena/sync', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const { game, state, ver } = req.body || {};
+  if (!game || state === undefined) {
+    return res.status(400).json({ ok: false, error: 'Faltan game o state' });
+  }
+  const incoming = Number(ver) || 0;
+  if (arenaSync.state && incoming > 0 && incoming < arenaSync.ver) {
+    return res.json({ ok: true, skipped: true, ver: arenaSync.ver });
+  }
+  arenaSync = { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1 };
+  return res.json({ ok: true, ver: arenaSync.ver });
+});
 
 // Healthcheck
 app.get('/', (req, res) => {

@@ -3,6 +3,7 @@ import { LIKES_PER_ACTION, TRIGGERS, gameById } from '../../../shared/games.js';
 import { actionForGift, giftById, giftsFor } from '../../../shared/gifts.js';
 import { createOverlayUI } from './overlay.js';
 import { createBus } from '../bus.js';
+import { arenaSyncEndpoint, arenaUrl } from '../apiRoot.js';
 import './play.css';
 
 // Cada juego se descarga solo cuando se elige
@@ -25,7 +26,9 @@ const ui = createOverlayUI();
 const socket = createBus();
 const isViewer = new URLSearchParams(location.search).get('view') === '1';
 let lastSyncPost = 0;
-let lastSyncAt = 0;
+let lastSyncAppliedVer = 0;
+let lastSyncAppliedAt = 0;
+let hostSyncVer = 0;
 
 if (isViewer) document.body.classList.add('broadcast');
 
@@ -98,11 +101,16 @@ async function setGame(id) {
   hideBoot();
 }
 
-async function applyViewerSync(game, state) {
+async function applyViewerSync(game, state, meta = {}) {
   if (!isViewer || !state) return;
+  const ver = Number(meta.ver) || 0;
+  const at = Number(meta.at) || 0;
+  if (ver > 0 && ver <= lastSyncAppliedVer) return;
+  if (!ver && at > 0 && at <= lastSyncAppliedAt) return;
   if (current?.id !== game) await setGame(game);
   current?.instance.importSync?.(state);
-  lastSyncAt = performance.now();
+  if (ver > 0) lastSyncAppliedVer = ver;
+  if (at > 0) lastSyncAppliedAt = at;
   const hint = document.getElementById('multi-hint');
   if (hint) hint.hidden = true;
 }
@@ -139,7 +147,7 @@ const applyConfig = async (next) => {
 
 socket.on('config', (next) => { void applyConfig(next); });
 
-fetch('/api/arena/config')
+fetch(arenaUrl('/api/arena/config'))
   .then((r) => r.json())
   .then((next) => {
     if (next?.game && !config) void applyConfig(next);
@@ -153,22 +161,22 @@ socket.on('gifts', (next) => {
 
 socket.on('restart', () => current?.instance.restart());
 
-socket.on('sync', ({ game, state }) => {
+socket.on('sync', ({ game, state, at, ver }) => {
   if (!isViewer) return;
-  void applyViewerSync(game, state);
+  void applyViewerSync(game, state, { at, ver });
 });
 
 if (isViewer) {
   const pollSync = () => {
-    fetch('/api/arena/sync', { cache: 'no-store' })
+    fetch(arenaSyncEndpoint(), { cache: 'no-store' })
       .then((r) => r.json())
       .then((row) => {
-        if (row?.ok) void applyViewerSync(row.game, row.state);
+        if (row?.ok) void applyViewerSync(row.game, row.state, { at: row.at, ver: row.ver });
       })
       .catch(() => {});
   };
   pollSync();
-  setInterval(pollSync, 250);
+  setInterval(pollSync, 90);
 }
 
 socket.on('game', (event) => {
@@ -228,7 +236,7 @@ function loop(now) {
     if (isViewer) {
       if (current.instance.updateBroadcast) current.instance.updateBroadcast(dt);
       else current.instance.update(dt, new Set());
-      if (lastSyncAt === 0 && now > 4000) {
+      if (lastSyncAppliedAt === 0 && lastSyncAppliedVer === 0 && now > 4000) {
         const hint = document.getElementById('multi-hint');
         if (hint && hint.hidden) {
           hint.hidden = false;
@@ -241,10 +249,12 @@ function loop(now) {
       if (config?.game === 'castle' && current.instance.exportSync) {
         if (now - lastSyncPost > 70) {
           lastSyncPost = now;
-          fetch('/api/arena/sync', {
+          hostSyncVer += 1;
+          const endpoint = arenaSyncEndpoint();
+          fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ game: 'castle', state: current.instance.exportSync() }),
+            body: JSON.stringify({ game: 'castle', state: current.instance.exportSync(), ver: hostSyncVer }),
           }).catch(() => {});
         }
       }

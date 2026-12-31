@@ -7,7 +7,18 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const row = getArenaSync();
   if (!row) return Response.json({ ok: false });
-  return Response.json({ ok: true, game: row.game, state: row.state });
+  return Response.json({ ok: true, game: row.game, state: row.state, at: row.at });
+}
+
+export async function OPTIONS() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    },
+  });
 }
 
 export async function POST(req: NextRequest) {

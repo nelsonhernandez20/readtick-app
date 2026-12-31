@@ -5,7 +5,7 @@ type ChannelMessage =
   | { channel: 'config'; config: ReturnType<typeof getArenaConfig> }
   | { channel: 'gifts'; gifts: Record<string, never> }
   | { channel: 'game'; event: unknown }
-  | { channel: 'sync'; game: string; state: unknown }
+  | { channel: 'sync'; game: string; state: unknown; at?: number; ver?: number }
   | { channel: 'restart' }
   | { channel: 'auto'; running: boolean }
   | { channel: 'live'; username: string };
@@ -35,7 +35,7 @@ let latestSync: { game: string; state: unknown; at: number } | null = null;
 
 export function setArenaSync(game: string, state: unknown) {
   latestSync = { game, state, at: Date.now() };
-  broadcastArena({ channel: 'sync', game, state });
+  broadcastArena({ channel: 'sync', game, state, at: latestSync!.at, ver: 0 });
 }
 
 export function getArenaSync() {
@@ -143,6 +143,7 @@ export function subscribeArenaChannel(signal: AbortSignal): Response {
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
+      'Access-Control-Allow-Origin': '*',
     },
   });
 }

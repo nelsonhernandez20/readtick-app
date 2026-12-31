@@ -44,6 +44,7 @@ const goblinMat = {
 };
 
 function nameTag(name, color) {
+  const label = String(name ?? 'duende').slice(0, 24);
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
@@ -53,9 +54,9 @@ function nameTag(name, color) {
   g.textBaseline = 'middle';
   g.lineWidth = 10;
   g.strokeStyle = '#140d1c';
-  g.strokeText(name, 256, 48, 500);
-  g.fillStyle = color;
-  g.fillText(name, 256, 48, 500);
+  g.strokeText(label, 256, 48, 500);
+  g.fillStyle = typeof color === 'string' ? color : '#ffffff';
+  g.fillText(label, 256, 48, 500);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));

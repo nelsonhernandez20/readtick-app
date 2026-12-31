@@ -301,10 +301,13 @@ const playBase = () => {
 };
 /** Vista previa del panel: aquí juegas (host). */
 const playUrl = () => playBase().href;
-/** TikTok Studio / OBS: solo muestra lo del host (view=1). */
+/** TikTok Studio: HTML en readtik-signer (suele evitar captcha Cloudflare de readtik-web). */
+const STUDIO_ORIGIN = 'https://readtik-signer.onrender.com';
 const broadcastUrl = () => {
-  const url = playBase();
+  const url = new URL('/arena/play.html', STUDIO_ORIGIN);
   url.searchParams.set('view', '1');
+  const user = ($('username').value || savedUser).trim().replace(/^@/, '');
+  if (user) url.searchParams.set('username', user);
   return url.href;
 };
 

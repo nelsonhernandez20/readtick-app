@@ -1,4 +1,5 @@
 import { giftByName } from '../../shared/gifts.js';
+import { arenaUrl } from './apiRoot.js';
 
 const TIERS = { medium: 10, large: 100 };
 
@@ -48,7 +49,7 @@ export function createBus() {
 
   const openChannel = () => {
     if (channel) return;
-    channel = new EventSource('/api/arena/channel');
+    channel = new EventSource(arenaUrl('/api/arena/channel'));
     channel.onmessage = (message) => {
       try {
         const data = JSON.parse(message.data);
@@ -59,6 +60,7 @@ export function createBus() {
         else if (data.channel === 'restart') fire('restart');
         else if (data.channel === 'auto') fire('sim:auto', data.running);
         else if (data.channel === 'live') {
+          if (new URLSearchParams(location.search).get('view') === '1') return;
           if (data.username) joinLive(data.username, false);
           else if (!new URLSearchParams(location.search).get('username')) leaveLive(false);
         }
@@ -74,7 +76,7 @@ export function createBus() {
     liveUser = '';
     fire('status', { status: 'disconnected', message: announce ? 'Arena salió del directo. El lector puede seguir conectado.' : 'Desconectado de TikTok Live.' });
     if (announce) {
-      fetch('/api/arena/live', {
+      fetch(arenaUrl('/api/arena/live'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: '' }),
@@ -89,7 +91,9 @@ export function createBus() {
     live?.close();
     liveUser = clean;
     fire('status', { status: 'connecting', message: `Conectando con @${clean}...` });
-    live = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}&client=arena`);
+    live = new EventSource(
+      arenaUrl(`/api/tiktok/stream?username=${encodeURIComponent(clean)}&client=arena`)
+    );
     live.onmessage = (message) => {
       try {
         const data = JSON.parse(message.data);
@@ -116,7 +120,7 @@ export function createBus() {
       sessionStorage.setItem('readtik_live_user', clean);
       localStorage.setItem('readtik_live_user', clean);
       localStorage.setItem('tiktokUser', clean);
-      fetch('/api/arena/live', {
+      fetch(arenaUrl('/api/arena/live'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: clean }),
@@ -140,28 +144,28 @@ export function createBus() {
       if (name === 'tiktok:connect') joinLive(payload, true);
       if (name === 'tiktok:disconnect') leaveLive(true);
       if (name === 'config:set') {
-        fetch('/api/arena/config', {
+        fetch(arenaUrl('/api/arena/config'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload || {}),
         }).catch(() => {});
       }
       if (name === 'sim') {
-        fetch('/api/arena/sim', {
+        fetch(arenaUrl('/api/arena/sim'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kind: payload }),
         }).catch(() => {});
       }
       if (name === 'sim:auto') {
-        fetch('/api/arena/sim', {
+        fetch(arenaUrl('/api/arena/sim'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ auto: Boolean(payload) }),
         }).catch(() => {});
       }
       if (name === 'restart') {
-        fetch('/api/arena/restart', { method: 'POST' }).catch(() => {});
+        fetch(arenaUrl('/api/arena/restart'), { method: 'POST' }).catch(() => {});
       }
     },
   };

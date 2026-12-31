@@ -4,6 +4,7 @@
 /arena/node_modules
 /arena/dist
 /public/arena
+/signer/arena
 /.pnpm-store
 
 # next.js

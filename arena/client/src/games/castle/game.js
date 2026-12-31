@@ -58,7 +58,10 @@ export function createGame({ scene, world, effects, ui }) {
       if (pending.length < 100) pending.push([name, color]);
       return;
     }
-    const goblin = createGoblin(name, color);
+    const label = String(name ?? 'duende').slice(0, 24);
+    const goblin = createGoblin(label, color);
+    goblin.label = label;
+    goblin.tint = typeof color === 'string' ? color : '#63b146';
     const [x, z] = edgePosition();
     goblin.root.position.set(x, 0, z);
     goblin.speed = RULES.goblinSpeed * rand(.8, 1.15);
@@ -292,8 +295,8 @@ export function createGame({ scene, world, effects, ui }) {
         y: g.root.position.y,
         z: g.root.position.z,
         ry: g.root.rotation.y,
-        name: g.name,
-        color: g.color,
+        name: g.label || 'duende',
+        color: g.tint || '#63b146',
         born: g.born,
         speed: g.speed,
       })),
@@ -331,7 +334,11 @@ export function createGame({ scene, world, effects, ui }) {
     }
     while (goblins.length < (snap.goblins?.length || 0)) {
       const s = snap.goblins[goblins.length];
-      const goblin = createGoblin(s?.name || 'duende', s?.color || '#63b146');
+      const label = String(s?.name ?? 'duende').slice(0, 24);
+      const tint = typeof s?.color === 'string' ? s.color : '#63b146';
+      const goblin = createGoblin(label, tint);
+      goblin.label = label;
+      goblin.tint = tint;
       goblin.root.position.set(s?.x ?? 0, s?.y ?? 0, s?.z ?? 0);
       goblin.born = s?.born ?? state.time;
       goblin.speed = s?.speed ?? RULES.goblinSpeed;
