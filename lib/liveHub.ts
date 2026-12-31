@@ -103,6 +103,9 @@ type Room = {
   connection: WebcastPushConnection | null;
   heartbeat: NodeJS.Timeout | null;
   lastStatus: HubEvent | null;
+  apiKey: string;
+  sessionId: string;
+  starting: boolean;
   stop: () => void;
 };
 
@@ -162,7 +165,21 @@ function leaveRoom(username: string, subscriber: Subscriber) {
   }
 }
 
+function roomStopped(room: Room) {
+  const status = room.lastStatus && 'status' in room.lastStatus ? room.lastStatus.status : '';
+  return status === 'disconnected' || status === 'error' || status === 'ended';
+}
+
+/** Si TikTok cortó la sala, el siguiente que se conecta tiene que volver a entrar. Si no, todos reciben el corte viejo. */
+function restartRoom(room: Room) {
+  if (room.starting) return;
+  room.stop();
+  room.lastStatus = null;
+  void startRoom(room, room.apiKey, room.sessionId);
+}
+
 async function startRoom(room: Room, apiKey: string, sessionId: string) {
+  room.starting = true;
   hookParserWarnings();
   setStatus(room, {
     type: 'status',
@@ -214,6 +231,7 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
 
     connectPromise
       .then((state) => {
+        room.starting = false;
         if (rooms.get(room.username) !== room) return;
         setStatus(room, {
           type: 'status',
@@ -224,6 +242,7 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
         });
       })
       .catch((err) => {
+        room.starting = false;
         if (rooms.get(room.username) !== room) return;
         const errMsg = err?.message || 'No se pudo conectar a la transmisión';
         let friendlyMsg = `Error al conectar: ${errMsg}`;
@@ -390,6 +409,7 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
     });
   } catch (err: unknown) {
     const error = err as Error;
+    room.starting = false;
     console.error('Failed to initialize TikTok connection:', error);
     setStatus(room, {
       type: 'status',
@@ -472,6 +492,9 @@ export function subscribeLive(options: {
           connection: null,
           heartbeat: null,
           lastStatus: null,
+          apiKey: options.apiKey,
+          sessionId: options.sessionId,
+          starting: false,
           stop() {
             if (this.connection) {
               try {
@@ -490,7 +513,8 @@ export function subscribeLive(options: {
         void startRoom(room, options.apiKey, options.sessionId);
       } else {
         room.subscribers.add(subscriber);
-        if (room.lastStatus) send(room.lastStatus);
+        if (roomStopped(room)) restartRoom(room);
+        else if (room.lastStatus) send(room.lastStatus);
       }
 
       options.signal.addEventListener('abort', close);
