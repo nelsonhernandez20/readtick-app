@@ -17,4 +17,13 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:3000',
     },
   },
+  plugins: [{
+    name: 'arena-live',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url && /^\/arena\/live(\/|$)/.test(req.url.split('?')[0])) req.url = '/arena/play.html';
+        next();
+      });
+    },
+  }],
 });

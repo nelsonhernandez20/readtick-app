@@ -25,15 +25,15 @@ const WEIGHTS: Record<string, number> = { chat: 45, likes: 25, join: 14, gift_sm
 
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
-function giftFor(kind: string) {
-  const config = getArenaConfig();
+function giftFor(kind: string, room: string) {
+  const config = getArenaConfig(room);
   const game = gameById(config.game);
   if (!game) return null;
   const gift = giftById((giftsFor(config, game) as Record<string, string>)[kind]);
   return gift ? { giftName: gift.name, giftId: gift.id, giftPicture: gift.image } : null;
 }
 
-export function buildSimEvent(kind: string) {
+export function buildSimEvent(kind: string, room = '') {
   const nickname = pick(NAMES);
   const user = { uniqueId: `sim-${nickname}`, nickname };
 
@@ -51,7 +51,7 @@ export function buildSimEvent(kind: string) {
   }
   if (Object.hasOwn(GIFTS, kind)) {
     const level = GIFTS[kind as keyof typeof GIFTS];
-    const chosen = giftFor(kind);
+    const chosen = giftFor(kind, room);
     const diamonds = level.diamondCount;
     const tier = diamonds >= TIERS.large ? 'large' : diamonds >= TIERS.medium ? 'medium' : 'small';
     return {

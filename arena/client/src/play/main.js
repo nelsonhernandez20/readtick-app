@@ -3,7 +3,7 @@ import { LIKES_PER_ACTION, TRIGGERS, gameById } from '../../../shared/games.js';
 import { actionForGift, giftById, giftsFor } from '../../../shared/gifts.js';
 import { createOverlayUI } from './overlay.js';
 import { createBus } from '../bus.js';
-import { arenaSyncEndpoint, arenaUrl, isArenaViewer } from '../apiRoot.js';
+import { arenaSyncEndpoint, arenaUrl, arenaUser, isArenaViewer } from '../apiRoot.js';
 import { patch, snapshot } from './mirror.js';
 import './play.css';
 
@@ -40,6 +40,10 @@ const hostId = Date.now();
 let hostSyncVer = hostId;
 
 if (isViewer) document.body.classList.add('broadcast');
+if (isViewer && !arenaUser()) {
+  const boot = document.getElementById('boot-msg');
+  if (boot) boot.textContent = 'Copia en el panel el enlace que termina en tu usuario de TikTok.';
+}
 
 // Varias pestañas / Studio + navegador = varios juegos; solo eventos TikTok se comparten.
 (() => {
@@ -56,7 +60,7 @@ if (isViewer) document.body.classList.add('broadcast');
     }
     hint.hidden = false;
     hint.textContent =
-      `Hay ${peers.size} ventanas del juego. Juega en la vista previa del panel; en TikTok Studio usa la URL copiada (termina en view=1).`;
+      `Hay ${peers.size} ventanas del juego. Juega en la vista previa del panel; en TikTok Studio usa la URL copiada, que termina en tu usuario.`;
   };
   bc.onmessage = ({ data }) => {
     if (!data?.id) return;
@@ -146,8 +150,7 @@ async function applyViewerSync(game, state, meta = {}) {
   const at = Number(meta.at) || 0;
   if (ver > 0 && ver <= lastSyncAppliedVer) return;
   if (!ver && at > 0 && at <= lastSyncAppliedAt) return;
-  // Un dato atrasado del juego anterior no debe volver a ponerlo en pantalla
-  if (config && game !== config.game) return;
+  // El panel manda el juego que se está viendo; la config de otro usuario no puede cambiarlo
   if (current?.id !== game) await setGame(game);
   if (current?.id !== game || ver < lastSyncAppliedVer) return;
   if (state.scene) current.instance.importSync?.(state.scene);
@@ -219,7 +222,9 @@ socket.on('sync', ({ game, state, at, ver }) => {
 
 if (isViewer) {
   const pollSync = () => {
-    fetch(arenaSyncEndpoint(), { cache: 'no-store' })
+    const endpoint = arenaSyncEndpoint();
+    if (!endpoint) return;
+    fetch(endpoint, { cache: 'no-store' })
       .then((r) => r.json())
       .then((row) => {
         if (row?.ok) void applyViewerSync(row.game, row.state, { at: row.at, ver: row.ver });
@@ -314,7 +319,7 @@ function loop(now) {
           lastSyncPost = now;
           hostSyncVer = Math.max(hostSyncVer + 1, Date.now());
           const endpoint = arenaSyncEndpoint();
-          fetch(endpoint, {
+          if (endpoint) fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ game: current.id, state: exportView(), ver: hostSyncVer, host: hostId }),

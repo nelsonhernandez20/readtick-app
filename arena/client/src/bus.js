@@ -1,5 +1,5 @@
 import { giftByName } from '../../shared/gifts.js';
-import { arenaUrl, isArenaViewer } from './apiRoot.js';
+import { arenaUrl, arenaUser, isArenaViewer } from './apiRoot.js';
 
 const TIERS = { medium: 10, large: 100 };
 
@@ -49,7 +49,7 @@ export function createBus() {
   let retry = null;
 
   const openChannel = () => {
-    if (channel) return;
+    if (channel || !arenaUser()) return;
     channel = new EventSource(arenaUrl('/api/arena/channel'));
     channel.onmessage = (message) => {
       try {
@@ -125,6 +125,9 @@ export function createBus() {
       sessionStorage.setItem('readtik_live_user', clean);
       localStorage.setItem('readtik_live_user', clean);
       localStorage.setItem('tiktokUser', clean);
+      channel?.close();
+      channel = null;
+      openChannel();
       fetch(arenaUrl('/api/arena/live'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

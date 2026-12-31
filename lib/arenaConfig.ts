@@ -2,8 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gameById } from '@/arena/shared/games.js';
 import { GIFT_ACTIONS, giftById, giftsFor } from '@/arena/shared/gifts.js';
+import { normalizeArenaUser } from '@/lib/arenaRoom';
 
-type ArenaConfig = {
+export type ArenaConfig = {
   game: string;
   disabled: Record<string, string[]>;
   widgets: { gifters: boolean; likes: boolean };
@@ -11,18 +12,23 @@ type ArenaConfig = {
   giftOnly: Record<string, boolean>;
 };
 
-const file = path.join(process.cwd(), 'arena/data/config.json');
-const globalConfig = globalThis as typeof globalThis & { __readtikArenaConfig?: ArenaConfig };
-const config: ArenaConfig = globalConfig.__readtikArenaConfig ?? {
-  game: 'castle',
-  disabled: {},
-  widgets: { gifters: true, likes: true },
-  gifts: {},
-  giftOnly: {},
-};
-globalConfig.__readtikArenaConfig = config;
+const legacyFile = path.join(process.cwd(), 'arena/data/config.json');
+const roomDir = path.join(process.cwd(), 'arena/data/rooms');
+const globalRooms = globalThis as typeof globalThis & { __readtikArenaRooms?: Map<string, ArenaConfig> };
+const rooms = globalRooms.__readtikArenaRooms ?? new Map<string, ArenaConfig>();
+globalRooms.__readtikArenaRooms = rooms;
 
-function apply(patch: Record<string, any> = {}) {
+function blank(): ArenaConfig {
+  return {
+    game: 'castle',
+    disabled: {},
+    widgets: { gifters: true, likes: true },
+    gifts: {},
+    giftOnly: {},
+  };
+}
+
+function apply(config: ArenaConfig, patch: Record<string, any> = {}) {
   if (gameById(patch.game)) config.game = patch.game;
   for (const [id, list] of Object.entries(patch.disabled || {})) {
     const game = gameById(id);
@@ -54,21 +60,35 @@ function apply(patch: Record<string, any> = {}) {
   }
 }
 
-if (!globalConfig.__readtikArenaConfig || globalConfig.__readtikArenaConfig === config) {
+function readJson(file: string) {
   try {
-    apply(JSON.parse(readFileSync(file, 'utf8')));
+    return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
-    // primera vez: valores por defecto
+    return null;
   }
 }
 
-export function getArenaConfig() {
+function roomConfig(user: string) {
+  const key = normalizeArenaUser(user);
+  if (!key) return blank();
+  const existing = rooms.get(key);
+  if (existing) return existing;
+  const config = blank();
+  apply(config, readJson(path.join(roomDir, `${key}.json`)) || readJson(legacyFile) || {});
+  rooms.set(key, config);
   return config;
 }
 
-export function setArenaConfig(patch: Record<string, any>) {
-  apply(patch);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(config, null, 2));
+export function getArenaConfig(user: string) {
+  return roomConfig(user);
+}
+
+export function setArenaConfig(user: string, patch: Record<string, any>) {
+  const key = normalizeArenaUser(user);
+  const config = roomConfig(key);
+  if (!key) return config;
+  apply(config, patch);
+  mkdirSync(roomDir, { recursive: true });
+  writeFileSync(path.join(roomDir, `${key}.json`), JSON.stringify(config, null, 2));
   return config;
 }

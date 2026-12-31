@@ -4,6 +4,7 @@
 /arena/node_modules
 /arena/dist
 /public/arena
+/arena/data/rooms
 /signer/arena
 /.pnpm-store
 

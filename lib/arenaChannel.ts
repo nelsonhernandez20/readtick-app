@@ -1,4 +1,5 @@
 import { getArenaConfig } from '@/lib/arenaConfig';
+import { normalizeArenaUser } from '@/lib/arenaRoom';
 import { buildSimEvent, randomSimKind } from '@/lib/arenaSim';
 
 type ChannelMessage =
@@ -15,74 +16,90 @@ type Client = {
   close: () => void;
 };
 
-type ArenaRuntime = {
+type ArenaRoom = {
   clients: Set<Client>;
   liveUsername: string;
   autoTimer: NodeJS.Timeout | null;
+  latestSync: { game: string; state: unknown; at: number } | null;
 };
 
-const runtimeGlobal = globalThis as typeof globalThis & { __readtikArenaRuntime?: ArenaRuntime };
-const runtime: ArenaRuntime = runtimeGlobal.__readtikArenaRuntime ?? {
-  clients: new Set<Client>(),
-  liveUsername: '',
-  autoTimer: null,
-};
-runtimeGlobal.__readtikArenaRuntime = runtime;
+const globalRooms = globalThis as typeof globalThis & { __readtikArenaChannels?: Map<string, ArenaRoom> };
+const rooms = globalRooms.__readtikArenaChannels ?? new Map<string, ArenaRoom>();
+globalRooms.__readtikArenaChannels = rooms;
 
-const clients = runtime.clients;
-
-let latestSync: { game: string; state: unknown; at: number } | null = null;
-
-export function setArenaSync(game: string, state: unknown) {
-  latestSync = { game, state, at: Date.now() };
-  broadcastArena({ channel: 'sync', game, state, at: latestSync!.at, ver: 0 });
+function roomOf(user: string) {
+  const key = normalizeArenaUser(user);
+  if (!key) return null;
+  let room = rooms.get(key);
+  if (!room) {
+    room = { clients: new Set(), liveUsername: '', autoTimer: null, latestSync: null };
+    rooms.set(key, room);
+  }
+  return room;
 }
 
-export function getArenaSync() {
-  if (!latestSync || Date.now() - latestSync.at > 8000) return null;
-  return latestSync;
+export function setArenaSync(user: string, game: string, state: unknown) {
+  const room = roomOf(user);
+  if (!room) return;
+  room.latestSync = { game, state, at: Date.now() };
+  broadcastArena(user, { channel: 'sync', game, state, at: room.latestSync.at, ver: 0 });
 }
 
-export function arenaState() {
+export function getArenaSync(user: string) {
+  const room = roomOf(user);
+  if (!room?.latestSync || Date.now() - room.latestSync.at > 8000) return null;
+  return room.latestSync;
+}
+
+export function arenaState(user: string) {
+  const room = roomOf(user);
   return {
-    config: getArenaConfig(),
+    config: getArenaConfig(user),
     gifts: {},
-    auto: runtime.autoTimer !== null,
-    liveUsername: runtime.liveUsername,
+    auto: Boolean(room?.autoTimer),
+    liveUsername: room?.liveUsername || '',
   };
 }
 
-export function broadcastArena(message: ChannelMessage) {
-  clients.forEach((client) => client.send(message));
+export function broadcastArena(user: string, message: ChannelMessage) {
+  roomOf(user)?.clients.forEach((client) => client.send(message));
 }
 
-export function setArenaLiveUser(username: string) {
-  runtime.liveUsername = username.trim().replace(/^@/, '');
-  broadcastArena({ channel: 'live', username: runtime.liveUsername });
-  return runtime.liveUsername;
+export function setArenaLiveUser(user: string, username: string) {
+  const room = roomOf(user);
+  if (!room) return '';
+  room.liveUsername = username.trim() ? normalizeArenaUser(username) : '';
+  broadcastArena(user, { channel: 'live', username: room.liveUsername });
+  return room.liveUsername;
 }
 
-export function emitArenaGame(event: unknown) {
-  if (event) broadcastArena({ channel: 'game', event });
+export function emitArenaGame(user: string, event: unknown) {
+  if (event) broadcastArena(user, { channel: 'game', event });
 }
 
-export function sendArenaSim(kind: string) {
-  emitArenaGame(buildSimEvent(kind));
+export function sendArenaSim(user: string, kind: string) {
+  emitArenaGame(user, buildSimEvent(kind, user));
 }
 
-export function setArenaAuto(on: boolean) {
-  if (runtime.autoTimer) {
-    clearInterval(runtime.autoTimer);
-    runtime.autoTimer = null;
+export function setArenaAuto(user: string, on: boolean) {
+  const room = roomOf(user);
+  if (!room) return false;
+  if (room.autoTimer) {
+    clearInterval(room.autoTimer);
+    room.autoTimer = null;
   }
   if (on) {
-    runtime.autoTimer = setInterval(() => sendArenaSim(randomSimKind()), 700);
+    room.autoTimer = setInterval(() => sendArenaSim(user, randomSimKind()), 700);
   }
-  broadcastArena({ channel: 'auto', running: runtime.autoTimer !== null });
-  return runtime.autoTimer !== null;
+  broadcastArena(user, { channel: 'auto', running: room.autoTimer !== null });
+  return room.autoTimer !== null;
 }
 
-export function subscribeArenaChannel(signal: AbortSignal): Response {
+export function subscribeArenaChannel(user: string, signal: AbortSignal): Response {
+  const room = roomOf(user);
+  if (!room) {
+    return Response.json({ ok: false, error: 'Falta el usuario' }, { status: 400 });
+  }
   const encoder = new TextEncoder();
   let heartbeat: NodeJS.Timeout | null = null;
   let closed = false;
@@ -102,7 +119,7 @@ export function subscribeArenaChannel(signal: AbortSignal): Response {
         if (closed) return;
         closed = true;
         if (heartbeat) clearInterval(heartbeat);
-        if (client) clients.delete(client);
+        if (client) room.clients.delete(client);
         try {
           controller.close();
         } catch {
@@ -111,14 +128,14 @@ export function subscribeArenaChannel(signal: AbortSignal): Response {
       };
 
       client = { send, close };
-      clients.add(client);
-      const state = arenaState();
+      room.clients.add(client);
+      const state = arenaState(user);
       send({ channel: 'config', config: state.config });
       send({ channel: 'gifts', gifts: {} });
       send({ channel: 'auto', running: state.auto });
       send({ channel: 'live', username: state.liveUsername });
-      if (latestSync && Date.now() - latestSync.at < 5000) {
-        send({ channel: 'sync', game: latestSync.game, state: latestSync.state });
+      if (room.latestSync && Date.now() - room.latestSync.at < 5000) {
+        send({ channel: 'sync', game: room.latestSync.game, state: room.latestSync.state });
       }
       heartbeat = setInterval(() => {
         if (closed) return;
@@ -133,7 +150,7 @@ export function subscribeArenaChannel(signal: AbortSignal): Response {
     cancel() {
       closed = true;
       if (heartbeat) clearInterval(heartbeat);
-      if (client) clients.delete(client);
+      if (client) room.clients.delete(client);
     },
   });
 

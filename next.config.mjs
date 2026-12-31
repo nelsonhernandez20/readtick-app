@@ -13,6 +13,7 @@ const nextConfig = {
     }
     return [
       { source: '/arena/live', destination: '/arena/play.html' },
+      { source: '/arena/live/:user', destination: '/arena/play.html' },
       { source: '/arena', destination: '/arena/index.html' },
       { source: '/arena/', destination: '/arena/index.html' },
     ];
@@ -21,6 +22,7 @@ const nextConfig = {
     return [
       // La fuente de LIVE Studio guarda la caché en disco: el HTML nunca, y lo demás se revalida (los archivos llevan hash)
       { source: '/arena/live', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
+      { source: '/arena/live/:user', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
       { source: '/arena/:file*.html', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
       { source: '/arena/assets/:file*', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       {

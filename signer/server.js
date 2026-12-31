@@ -12,10 +12,12 @@ app.use(express.json());
 
 const arenaDir = path.join(__dirname, 'arena');
 if (fs.existsSync(arenaDir)) {
-  app.get(['/arena/live', '/arena/live/'], (req, res) => {
+  const sendArenaLive = (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.sendFile(path.join(arenaDir, 'play.html'));
-  });
+  };
+  app.get(['/arena/live', '/arena/live/'], sendArenaLive);
+  app.get('/arena/live/:user', sendArenaLive);
   app.use('/arena', express.static(arenaDir, {
     // La fuente de LIVE Studio guarda la caché en disco entre sesiones: sin esto sigue abriendo el juego viejo
     setHeaders(res, file) {
@@ -24,20 +26,36 @@ if (fs.existsSync(arenaDir)) {
   }));
 }
 
-// Un solo proceso en signer: estado del juego para Studio (evita tirones por instancias en readtik-web).
-let arenaSync = { game: '', state: null, at: 0, ver: 0, host: 0 };
+// Un solo proceso en signer: cada usuario de TikTok tiene su propia partida.
+const arenaSyncs = new Map();
 
-app.options('/arena/sync', (req, res) => {
+function arenaUserOf(value) {
+  const user = String(value || '').trim().replace(/^@/, '').toLowerCase();
+  return /^[a-z0-9._]{2,24}$/.test(user) ? user : '';
+}
+
+function arenaSyncOf(user) {
+  let row = arenaSyncs.get(user);
+  if (!row) {
+    row = { game: '', state: null, at: 0, ver: 0, host: 0 };
+    arenaSyncs.set(user, row);
+  }
+  return row;
+}
+
+app.options(['/arena/sync', '/arena/sync/:user'], (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.status(204).end();
 });
 
-app.get('/arena/sync', (req, res) => {
+app.get(['/arena/sync', '/arena/sync/:user'], (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
-  if (!arenaSync.state || Date.now() - arenaSync.at > 15_000) {
+  const user = arenaUserOf(req.params.user);
+  const arenaSync = user ? arenaSyncs.get(user) : null;
+  if (!arenaSync?.state || Date.now() - arenaSync.at > 15_000) {
     return res.json({ ok: false });
   }
   return res.json({
@@ -49,21 +67,23 @@ app.get('/arena/sync', (req, res) => {
   });
 });
 
-app.post('/arena/sync', (req, res) => {
+app.post(['/arena/sync', '/arena/sync/:user'], (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
+  const user = arenaUserOf(req.params.user);
   const { game, state, ver, host } = req.body || {};
-  if (!game || state === undefined) {
-    return res.status(400).json({ ok: false, error: 'Faltan game o state' });
+  if (!user || !game || state === undefined) {
+    return res.status(400).json({ ok: false, error: 'Faltan user, game o state' });
   }
+  const arenaSync = arenaSyncOf(user);
   const incoming = Number(ver) || 0;
   const hostId = Number(host) || 0;
-  // Con dos paneles abiertos manda el último; si se cierra, a los 3 s vuelve a mandar el otro.
+  // Con dos paneles del mismo usuario manda el último; si se cierra, a los 3 s vuelve a mandar el otro.
   const fresh = arenaSync.state && Date.now() - arenaSync.at < 3000;
   if (fresh && (hostId < arenaSync.host || (hostId === arenaSync.host && incoming > 0 && incoming < arenaSync.ver))) {
     return res.json({ ok: true, skipped: true, ver: arenaSync.ver });
   }
-  arenaSync = { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId };
-  return res.json({ ok: true, ver: arenaSync.ver });
+  arenaSyncs.set(user, { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId });
+  return res.json({ ok: true, ver: incoming || arenaSync.ver + 1 });
 });
 
 // Healthcheck
