@@ -80,6 +80,11 @@ let pendingLikes = 0;
 let config = null;
 let giftImages = {}; // imágenes reales de los regalos por nivel (gift_small, ...)
 
+function hideBoot() {
+  const boot = document.getElementById('boot-msg');
+  if (boot) boot.hidden = true;
+}
+
 async function setGame(id) {
   if (current?.id === id || loading === id) return;
   loading = id;
@@ -88,8 +93,18 @@ async function setGame(id) {
   current?.instance.destroy();
   stage.replaceChildren();
   current = { id, instance: mount({ stage, ui }) };
-  current.instance.resize(frame.clientWidth, frame.clientHeight);
+  resize();
   loading = null;
+  hideBoot();
+}
+
+async function applyViewerSync(game, state) {
+  if (!isViewer || !state) return;
+  if (current?.id !== game) await setGame(game);
+  current?.instance.importSync?.(state);
+  lastSyncAt = performance.now();
+  const hint = document.getElementById('multi-hint');
+  if (hint) hint.hidden = true;
 }
 
 function dispatch(actionId, event) {
@@ -114,13 +129,22 @@ function drawGuide() {
     }));
 }
 
-socket.on('config', async (next) => {
+const applyConfig = async (next) => {
   config = next;
   await setGame(config.game);
   disabled = new Set(config.disabled[config.game] || []);
   drawGuide();
   ui.widgets(config.widgets);
-});
+};
+
+socket.on('config', (next) => { void applyConfig(next); });
+
+fetch('/api/arena/config')
+  .then((r) => r.json())
+  .then((next) => {
+    if (next?.game && !config) void applyConfig(next);
+  })
+  .catch(() => {});
 
 socket.on('gifts', (next) => {
   giftImages = next || {};
@@ -130,12 +154,22 @@ socket.on('gifts', (next) => {
 socket.on('restart', () => current?.instance.restart());
 
 socket.on('sync', ({ game, state }) => {
-  if (!isViewer || !current?.instance.importSync || game !== current.id) return;
-  lastSyncAt = performance.now();
-  current.instance.importSync(state);
-  const hint = document.getElementById('multi-hint');
-  if (hint) hint.hidden = true;
+  if (!isViewer) return;
+  void applyViewerSync(game, state);
 });
+
+if (isViewer) {
+  const pollSync = () => {
+    fetch('/api/arena/sync', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((row) => {
+        if (row?.ok) void applyViewerSync(row.game, row.state);
+      })
+      .catch(() => {});
+  };
+  pollSync();
+  setInterval(pollSync, 250);
+}
 
 socket.on('game', (event) => {
   if (isViewer) return;

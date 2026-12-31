@@ -38,6 +38,11 @@ export function setArenaSync(game: string, state: unknown) {
   broadcastArena({ channel: 'sync', game, state });
 }
 
+export function getArenaSync() {
+  if (!latestSync || Date.now() - latestSync.at > 8000) return null;
+  return latestSync;
+}
+
 export function arenaState() {
   return {
     config: getArenaConfig(),
