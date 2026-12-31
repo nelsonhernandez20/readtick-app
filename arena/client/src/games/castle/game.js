@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HALF, collide } from './world.js';
-import { createCoin, createGoblin, createKnight } from './entities.js';
+import { createCoin, createGoblin, createKnight, displayName, setGoblinName } from './entities.js';
 
 const RULES = {
   playerSpeed: 9,
@@ -30,7 +30,13 @@ export function createGame({ scene, world, effects, ui }) {
   const coins = [];
   const pending = []; // duendes en espera cuando el patio está lleno
   const recentMembers = new Map();
-  const state = { hp: 100, coins: 0, over: false, time: 0, chaos: 1, chaosUntil: 0, hurtUntil: 0, vy: 0, coinTimer: 0, attackAt: -1 };
+  const state = { hp: 100, coins: 0, over: false, time: 0, chaos: 1, chaosUntil: 0, hurtUntil: 0, vy: 0, coinTimer: 0, attackAt: -1, moving: false };
+  const viewer = { baseTime: 0, wallAt: 0, moving: false };
+
+  const syncViewerClock = () => {
+    viewer.baseTime = state.time;
+    viewer.wallAt = performance.now();
+  };
 
   const refresh = () => ui.hud({ hp: state.hp, coins: state.coins, goblins: goblins.length, chaos: state.time < state.chaosUntil });
 
@@ -58,10 +64,11 @@ export function createGame({ scene, world, effects, ui }) {
       if (pending.length < 100) pending.push([name, color]);
       return;
     }
-    const label = String(name ?? 'duende').slice(0, 24);
-    const goblin = createGoblin(label, color);
+    const label = displayName(name);
+    const tint = typeof color === 'string' ? color : '#63b146';
+    const goblin = createGoblin(label, tint);
     goblin.label = label;
-    goblin.tint = typeof color === 'string' ? color : '#63b146';
+    goblin.tint = tint;
     const [x, z] = edgePosition();
     goblin.root.position.set(x, 0, z);
     goblin.speed = RULES.goblinSpeed * rand(.8, 1.15);
@@ -184,6 +191,7 @@ export function createGame({ scene, world, effects, ui }) {
 
     // Jugador
     const length = Math.hypot(input.x, input.z);
+    state.moving = length > 0;
     if (length > 0) {
       const step = (RULES.playerSpeed * (chaos > 1 ? 1.12 : 1) * dt) / length;
       player.x += input.x * step;
@@ -282,6 +290,7 @@ export function createGame({ scene, world, effects, ui }) {
       hurtUntil: state.hurtUntil,
       vy: state.vy,
       attackAt: state.attackAt,
+      moving: state.moving,
       player: {
         x: knight.root.position.x,
         y: knight.root.position.y,
@@ -295,7 +304,7 @@ export function createGame({ scene, world, effects, ui }) {
         y: g.root.position.y,
         z: g.root.position.z,
         ry: g.root.rotation.y,
-        name: g.label || 'duende',
+        name: displayName(g.label),
         color: g.tint || '#63b146',
         born: g.born,
         speed: g.speed,
@@ -322,19 +331,19 @@ export function createGame({ scene, world, effects, ui }) {
       vy: snap.vy ?? 0,
       attackAt: snap.attackAt ?? state.attackAt,
     });
+    viewer.moving = Boolean(snap.moving);
     if (snap.player) {
       knight.root.position.set(snap.player.x, snap.player.y, snap.player.z);
       knight.root.rotation.y = snap.player.ry ?? 0;
-      knight.root.visible = snap.player.visible !== false;
     }
-    if (snap.sword) knight.sword.rotation.set(snap.sword.x ?? 0, snap.sword.y ?? 0, 0);
+    syncViewerClock();
 
     while (goblins.length > (snap.goblins?.length || 0)) {
       removeGoblin(goblins.pop());
     }
     while (goblins.length < (snap.goblins?.length || 0)) {
       const s = snap.goblins[goblins.length];
-      const label = String(s?.name ?? 'duende').slice(0, 24);
+      const label = displayName(s?.name);
       const tint = typeof s?.color === 'string' ? s.color : '#63b146';
       const goblin = createGoblin(label, tint);
       goblin.label = label;
@@ -349,6 +358,13 @@ export function createGame({ scene, world, effects, ui }) {
       const g = goblins[i];
       const s = snap.goblins[i];
       if (!s) continue;
+      const label = displayName(s.name);
+      const tint = typeof s.color === 'string' ? s.color : g.tint || '#63b146';
+      if (label !== g.label || tint !== g.tint) {
+        g.label = label;
+        g.tint = tint;
+        setGoblinName(g, label, tint);
+      }
       g.root.position.set(s.x, s.y ?? 0, s.z);
       g.root.rotation.y = s.ry ?? 0;
       g.born = s.born ?? state.time;
@@ -373,8 +389,49 @@ export function createGame({ scene, world, effects, ui }) {
     if (state.over) ui.gameOver(state.coins);
     else ui.gameOver(null);
     refresh();
+    updateBroadcastVisuals(0);
+  }
+
+  /** Studio view=1: anima espada/piernas entre frames de sync sin mover la lógica del juego. */
+  function updateBroadcastVisuals(dt) {
+    const t = viewer.baseTime + (performance.now() - viewer.wallAt) / 1000;
+    const player = knight.root.position;
+
+    knight.legs.forEach((leg, i) => {
+      leg.rotation.x = viewer.moving ? Math.sin(t * 14 + i * Math.PI) * .6 : 0;
+    });
+    if (!state.over) {
+      knight.root.visible = t >= state.hurtUntil || Math.floor(t * 12) % 2 === 0;
+    }
+
+    const swing = (t - state.attackAt) / RULES.swingSeconds;
+    if (state.attackAt >= 0 && swing < 1) {
+      knight.sword.rotation.set(1.55, 1.3 - swing * 2.6, 0);
+    } else {
+      knight.sword.rotation.set(0, 0, 0);
+    }
+
+    for (let i = 0; i < goblins.length; i++) {
+      const g = goblins[i];
+      const pos = g.root.position;
+      const dx = player.x - pos.x;
+      const dz = player.z - pos.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const awake = t - g.born > .8;
+      if (awake && dist > .8) g.root.rotation.y = Math.atan2(dx, dz);
+      g.legs.forEach((leg, k) => {
+        leg.rotation.x = awake ? Math.sin(t * 12 + i + k * Math.PI) * .7 : 0;
+      });
+    }
+
+    if (dt > 0) {
+      for (const coin of coins) coin.rotation.y += dt * 3;
+    }
   }
 
   reset();
-  return { update, handle, jump, attack, reset, state, player: knight.root, goblins, coins, exportSync, importSync };
+  return {
+    update, handle, jump, attack, reset, state, player: knight.root, goblins, coins,
+    exportSync, importSync, updateBroadcastVisuals,
+  };
 }

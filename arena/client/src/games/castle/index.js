@@ -115,6 +115,7 @@ export function mount({ stage, ui }) {
     },
     /** TikTok Studio (view=1): solo dibuja; la lógica viene del panel por sync. */
     updateBroadcast(dt) {
+      game.updateBroadcastVisuals(dt);
       this.renderFrame(dt);
     },
     destroy() {

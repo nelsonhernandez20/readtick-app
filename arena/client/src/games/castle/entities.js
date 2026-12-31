@@ -43,8 +43,18 @@ const goblinMat = {
   eye: new THREE.MeshBasicMaterial({ color: '#ffe14a' }),
 };
 
+export function displayName(value) {
+  if (value == null || value === '') return 'duende';
+  if (typeof value === 'string') return value.slice(0, 24);
+  if (typeof value === 'object') {
+    const inner = value.nickname ?? value.uniqueId ?? value.name;
+    return displayName(inner);
+  }
+  return String(value).slice(0, 24);
+}
+
 function nameTag(name, color) {
-  const label = String(name ?? 'duende').slice(0, 24);
+  const label = displayName(name);
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
@@ -80,14 +90,30 @@ export function createGoblin(name, color = '#ffffff') {
 
   const tag = nameTag(name, color);
   root.add(tag);
-  return {
+  const goblin = {
     root,
     legs,
+    tag,
     dispose() {
       tag.material.map.dispose();
       tag.material.dispose();
     },
   };
+  return goblin;
+}
+
+/** Corrige etiquetas ya creadas (p. ej. tras importar sync con nombre mal serializado). */
+export function setGoblinName(goblin, name, color = '#ffffff') {
+  if (!goblin?.root) return;
+  const tint = typeof color === 'string' ? color : '#ffffff';
+  if (goblin.tag?.parent) {
+    goblin.tag.material.map.dispose();
+    goblin.tag.material.dispose();
+    goblin.root.remove(goblin.tag);
+  }
+  const tag = nameTag(displayName(name), tint);
+  goblin.root.add(tag);
+  goblin.tag = tag;
 }
 
 const coinGeo = new THREE.CylinderGeometry(.42, .42, .12, 14).rotateX(Math.PI / 2);

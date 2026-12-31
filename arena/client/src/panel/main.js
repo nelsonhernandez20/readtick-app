@@ -2,10 +2,12 @@ import { CATEGORIES, CATEGORY_ICONS, GAMES, TRIGGERS, gameById } from '../../../
 import { GIFTS, giftById, giftsFor } from '../../../shared/gifts.js';
 import { hydrateIcons, icon, labeled } from '../icons.js';
 import { bootArenaUser, createBus } from '../bus.js';
+import { bindArenaTts, unlockArenaTts } from '../arenaTts.js';
 import './panel.css';
 
 const $ = (id) => document.getElementById(id);
 const socket = createBus();
+bindArenaTts(socket);
 let config = null;
 let auto = false;
 let filter = 'all';
@@ -271,6 +273,7 @@ const savedUser = bootArenaUser();
 $('username').value = savedUser;
 $('connect').onsubmit = (e) => {
   e.preventDefault();
+  unlockArenaTts();
   localStorage.setItem('tiktokUser', $('username').value);
   socket.emit('tiktok:connect', $('username').value);
 };
@@ -281,6 +284,7 @@ $('username').oninput = () => {
   if (preview) preview.src = playUrl();
 };
 if (savedUser && (sessionStorage.getItem('readtik_live_user') || localStorage.getItem('readtik_live_user'))) {
+  unlockArenaTts();
   socket.emit('tiktok:connect', savedUser);
 }
 window.addEventListener('storage', (event) => {
