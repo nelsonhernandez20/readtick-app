@@ -12,7 +12,16 @@ app.use(express.json());
 
 const arenaDir = path.join(__dirname, 'arena');
 if (fs.existsSync(arenaDir)) {
-  app.use('/arena', express.static(arenaDir));
+  app.get(['/arena/live', '/arena/live/'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(arenaDir, 'play.html'));
+  });
+  app.use('/arena', express.static(arenaDir, {
+    // La fuente de LIVE Studio guarda la caché en disco entre sesiones: sin esto sigue abriendo el juego viejo
+    setHeaders(res, file) {
+      res.setHeader('Cache-Control', file.endsWith('.html') ? 'no-store' : 'no-cache');
+    },
+  }));
 }
 
 // Un solo proceso en signer: estado del juego para Studio (evita tirones por instancias en readtik-web).

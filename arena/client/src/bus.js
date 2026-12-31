@@ -1,5 +1,5 @@
 import { giftByName } from '../../shared/gifts.js';
-import { arenaUrl } from './apiRoot.js';
+import { arenaUrl, isArenaViewer } from './apiRoot.js';
 
 const TIERS = { medium: 10, large: 100 };
 
@@ -61,7 +61,7 @@ export function createBus() {
         else if (data.channel === 'restart') fire('restart');
         else if (data.channel === 'auto') fire('sim:auto', data.running);
         else if (data.channel === 'live') {
-          if (new URLSearchParams(location.search).get('view') === '1') return;
+          if (isArenaViewer()) return;
           if (data.username) joinLive(data.username, false);
           else if (!new URLSearchParams(location.search).get('username')) leaveLive(false);
         }
@@ -135,7 +135,7 @@ export function createBus() {
 
   openChannel();
   const search = new URLSearchParams(location.search);
-  const isViewOnly = search.get('view') === '1';
+  const isViewOnly = isArenaViewer();
   const fromQuery = search.get('username');
   if (fromQuery && !isViewOnly) joinLive(fromQuery, false);
 

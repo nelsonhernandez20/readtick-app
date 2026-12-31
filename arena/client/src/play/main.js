@@ -3,7 +3,7 @@ import { LIKES_PER_ACTION, TRIGGERS, gameById } from '../../../shared/games.js';
 import { actionForGift, giftById, giftsFor } from '../../../shared/gifts.js';
 import { createOverlayUI } from './overlay.js';
 import { createBus } from '../bus.js';
-import { arenaSyncEndpoint, arenaUrl } from '../apiRoot.js';
+import { arenaSyncEndpoint, arenaUrl, isArenaViewer } from '../apiRoot.js';
 import { patch, snapshot } from './mirror.js';
 import './play.css';
 
@@ -30,7 +30,7 @@ ui.flash = () => { flashes++; showFlash(); };
 // Avisos comunes que Studio copia tal cual del panel
 const MIRRORED = ['goal', 'gifters', 'feed', 'banner'];
 const socket = createBus();
-const isViewer = new URLSearchParams(location.search).get('view') === '1';
+const isViewer = isArenaViewer();
 let lastSyncPost = 0;
 let lastSyncAppliedVer = 0;
 let lastSyncAppliedAt = 0;
@@ -232,15 +232,16 @@ if (isViewer) {
   // Tras un despliegue, la fuente de Studio se actualiza sola
   const loaded = document.querySelector('script[type=module][src]')?.src || '';
   if (!import.meta.env.DEV) {
-    setInterval(() => {
-      fetch(location.pathname, { cache: 'no-store' })
-        .then((r) => (r.ok ? r.text() : ''))
-        .then((html) => {
-          const next = html.match(/assets\/play-[\w-]+\.js/)?.[0];
-          if (next && !loaded.endsWith(next)) reloadPage();
-        })
-        .catch(() => {});
-    }, 60000);
+    // El HTML no se guarda en caché: si nombra otro archivo, hay versión nueva y basta con recargar
+    const checkVersion = () => fetch('/arena/play.html', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((html) => {
+        const next = html.match(/assets\/play-[\w-]+\.js/)?.[0];
+        if (next && !loaded.endsWith(next)) reloadPage();
+      })
+      .catch(() => {});
+    checkVersion();
+    setInterval(checkVersion, 60000);
   }
 }
 

@@ -10,6 +10,11 @@ export function arenaApiRoot() {
   return '';
 }
 
+/** Modo transmisión: /arena/live, o el enlace antiguo play.html?view=1. LIVE Studio guarda en disco todo enlace con «?». */
+export function isArenaViewer() {
+  return /\/arena\/live\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('view') === '1';
+}
+
 export function arenaUrl(path) {
   const root = arenaApiRoot();
   const p = path.startsWith('/') ? path : `/${path}`;

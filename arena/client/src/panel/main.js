@@ -306,11 +306,8 @@ const playUrl = () => playBase().href;
 /** TikTok Studio: HTML en readtik-signer (suele evitar captcha Cloudflare de readtik-web). */
 const STUDIO_ORIGIN = 'https://readtik-signer.onrender.com';
 const broadcastUrl = () => {
-  const url = new URL('/arena/play.html', STUDIO_ORIGIN);
-  url.searchParams.set('view', '1');
-  const user = ($('username').value || savedUser).trim().replace(/^@/, '');
-  if (user) url.searchParams.set('username', user);
-  return url.href;
+  // Sin «?»: LIVE Studio guarda en disco durante un día cualquier enlace con parámetros y no vuelve a pedir la página
+  return `${STUDIO_ORIGIN}/arena/live`;
 };
 
 // URL del juego para OBS
