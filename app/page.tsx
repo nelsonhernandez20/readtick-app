@@ -32,6 +32,7 @@ import {
 } from '@/lib/spotifyIntegration';
 import { audioEngine } from '@/lib/audioEngine';
 import { ttsEngine, DEFAULT_TTS_SETTINGS, containsBannedWord } from '@/lib/ttsEngine';
+import { VoiceLock } from '@/lib/voiceLock';
 import { DEFAULT_SOUND_SETTINGS, POPULAR_TIKTOK_GIFTS, resolveAlertSound } from '@/lib/soundConfig';
 import { createClient, isSupabaseConfigured } from '@/utils/supabase/client';
 import { Sparkles } from 'lucide-react';
@@ -87,6 +88,7 @@ export default function ReadTikApp() {
   const lastLikeMilestoneRef = useRef<number>(0);
   const lastChatTtsRef = useRef<Array<{ id: string; text: string }>>([]);
   const sseReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [voiceLock] = useState(() => new VoiceLock(() => ttsEngine.stop()));
   const usernameRef = useRef(username);
   usernameRef.current = username;
 
@@ -216,11 +218,12 @@ export default function ReadTikApp() {
   const triggerTTS = useCallback(
     (text: string, forcePriority = false, bypassDisabled = false) => {
       if ((!ttsSettings.enabled && !bypassDisabled) || !text.trim()) return;
+      if (!bypassDisabled && !voiceLock.canSpeak()) return; // lee otra pestaña
 
       // Alertas de voz 100% ilimitadas para todos los usuarios (Free y PRO)
       ttsEngine.speak(text, forcePriority, bypassDisabled);
     },
-    [ttsSettings.enabled]
+    [ttsSettings.enabled, voiceLock]
   );
 
   // Helper para coincidencia flexible de reglas de regalo (nombres en inglés/español, tildes, combos)
@@ -613,25 +616,12 @@ export default function ReadTikApp() {
     []
   );
 
-  // Mientras Inicio lee en voz alta, Arena calla (ver arena/client/src/arenaTts.js)
+  // Una sola pestaña lee en voz alta (ver lib/voiceLock.ts)
   useEffect(() => {
-    if (status !== 'connected' || !ttsSettings.enabled || !navigator.locks) return;
-    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
-    const abort = new AbortController();
-    let release = () => {};
-    navigator.locks
-      .request('readtik-voice', { mode: 'shared', signal: abort.signal }, () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
-          if (abort.signal.aborted) resolve();
-        })
-      )
-      .catch(() => {});
-    return () => {
-      abort.abort();
-      release();
-    };
-  }, [status, ttsSettings.enabled]);
+    if (status !== 'connected' || !ttsSettings.enabled) return;
+    voiceLock.start();
+    return () => voiceLock.stop();
+  }, [status, ttsSettings.enabled, voiceLock]);
 
   // Connect to live stream via SSE
   const connectToStream = (targetUser: string) => {
@@ -685,7 +675,7 @@ export default function ReadTikApp() {
     }
     setStatus('disconnected');
     setStatusMessage('Desconectado.');
-    ttsEngine.stop();
+    if (voiceLock.canSpeak()) ttsEngine.stop();
     audioEngine.stopAll();
     if (clearLiveUser) {
       try {
@@ -716,6 +706,7 @@ export default function ReadTikApp() {
 
   useEffect(() => {
     const onVisibility = () => {
+      if (!voiceLock.canSpeak()) return; // no cortar la voz de otra pestaña
       if (document.hidden) {
         ttsEngine.stop();
         return;
@@ -731,7 +722,7 @@ export default function ReadTikApp() {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [ttsSettings.enabled]);
+  }, [ttsSettings.enabled, voiceLock]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -838,7 +829,7 @@ export default function ReadTikApp() {
         <EventFeed
           events={events}
           onClear={() => setEvents([])}
-          onReplayTTS={(text) => triggerTTS(text, true)}
+          onReplayTTS={(text) => ttsEngine.speak(text, true, true)}
           onPlaySound={(key) => audioEngine.playSound(key, soundSettings.volume)}
         />
       </main>

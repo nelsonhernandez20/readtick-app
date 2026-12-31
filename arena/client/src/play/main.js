@@ -4,6 +4,7 @@ import { actionForGift, giftById, giftsFor } from '../../../shared/gifts.js';
 import { createOverlayUI } from './overlay.js';
 import { createBus } from '../bus.js';
 import { arenaSyncEndpoint, arenaUrl } from '../apiRoot.js';
+import { patch, snapshot } from './mirror.js';
 import './play.css';
 
 // Cada juego se descarga solo cuando se elige
@@ -23,6 +24,11 @@ const LOADERS = {
 const frame = document.getElementById('frame');
 const stage = document.getElementById('stage');
 const ui = createOverlayUI();
+let flashes = 0;
+const showFlash = ui.flash;
+ui.flash = () => { flashes++; showFlash(); };
+// Avisos comunes que Studio copia tal cual del panel
+const MIRRORED = ['goal', 'gifters', 'feed', 'banner'];
 const socket = createBus();
 const isViewer = new URLSearchParams(location.search).get('view') === '1';
 let lastSyncPost = 0;
@@ -86,10 +92,30 @@ function hideBoot() {
   if (boot) boot.hidden = true;
 }
 
+function reloadPage() {
+  const last = Number(sessionStorage.getItem('arenaReload')) || 0;
+  if (Date.now() - last < 30000) return; // nunca en bucle
+  sessionStorage.setItem('arenaReload', String(Date.now()));
+  location.reload();
+}
+
 async function setGame(id) {
-  if (current?.id === id || loading === id) return;
+  if (loading === id) return;
+  if (current?.id === id) {
+    loading = null; // volvieron al juego actual mientras cargaba otro
+    return;
+  }
   loading = id;
-  const { mount } = await LOADERS[id]();
+  let mount;
+  try {
+    ({ mount } = await LOADERS[id]());
+  } catch (error) {
+    // Página abierta desde antes de un despliegue: sus archivos ya no existen
+    console.error(error);
+    if (loading === id) loading = null;
+    reloadPage();
+    return;
+  }
   if (loading !== id) return; // cambiaron de juego mientras cargaba
   current?.instance.destroy();
   stage.replaceChildren();
@@ -99,14 +125,42 @@ async function setGame(id) {
   hideBoot();
 }
 
+let seenFlashes = null;
+
+/** Lo que se ve en el panel. El Castillo y las escenas 3D mandan posiciones; el resto, su DOM. */
+function exportView() {
+  return {
+    scene: current.instance.exportSync?.(),
+    stage: current.id === 'castle' ? undefined : snapshot(stage),
+    ui: Object.fromEntries(MIRRORED.map((id) => {
+      const node = document.getElementById(id);
+      return [id, [node.className, snapshot(node)]];
+    })),
+    flashes,
+  };
+}
+
 async function applyViewerSync(game, state, meta = {}) {
   if (!isViewer || !state) return;
   const ver = Number(meta.ver) || 0;
   const at = Number(meta.at) || 0;
   if (ver > 0 && ver <= lastSyncAppliedVer) return;
   if (!ver && at > 0 && at <= lastSyncAppliedAt) return;
+  // Un dato atrasado del juego anterior no debe volver a ponerlo en pantalla
+  if (config && game !== config.game) return;
   if (current?.id !== game) await setGame(game);
-  current?.instance.importSync?.(state);
+  if (current?.id !== game || ver < lastSyncAppliedVer) return;
+  if (state.scene) current.instance.importSync?.(state.scene);
+  if (state.stage) patch(stage, state.stage);
+  for (const id of MIRRORED) {
+    const copy = state.ui?.[id];
+    if (!copy) continue;
+    const node = document.getElementById(id);
+    if (node.className !== copy[0]) node.className = String(copy[0]);
+    patch(node, copy[1]);
+  }
+  if (seenFlashes !== null && state.flashes > seenFlashes) showFlash();
+  seenFlashes = state.flashes ?? 0;
   if (ver > 0) lastSyncAppliedVer = ver;
   if (at > 0) lastSyncAppliedAt = at;
   lastSyncWall = performance.now();
@@ -174,6 +228,20 @@ if (isViewer) {
   };
   pollSync();
   setInterval(pollSync, 90);
+
+  // Tras un despliegue, la fuente de Studio se actualiza sola
+  const loaded = document.querySelector('script[type=module][src]')?.src || '';
+  if (!import.meta.env.DEV) {
+    setInterval(() => {
+      fetch(location.pathname, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.text() : ''))
+        .then((html) => {
+          const next = html.match(/assets\/play-[\w-]+\.js/)?.[0];
+          if (next && !loaded.endsWith(next)) reloadPage();
+        })
+        .catch(() => {});
+    }, 60000);
+  }
 }
 
 socket.on('game', (event) => {
@@ -231,24 +299,24 @@ function loop(now) {
   last = now;
   if (current) {
     if (isViewer) {
-      if (current.instance.updateBroadcast) current.instance.updateBroadcast(dt);
-      else current.instance.update(dt, new Set());
+      current.instance.updateBroadcast?.(dt); // los juegos sin escena solo copian el DOM
       const hint = document.getElementById('multi-hint');
       if (hint) {
-        hint.hidden = current.id !== 'castle' || now - lastSyncWall < 4000;
-        if (!hint.hidden) hint.textContent = 'Juego en pausa';
+        const unsupported = current.id === 'broken-fly';
+        hint.hidden = !unsupported && now - lastSyncWall < 4000;
+        if (!hint.hidden) hint.textContent = unsupported ? 'Broken Fly: usa Captura de ventana' : 'Juego en pausa';
       }
     } else {
       current.instance.update(dt, keys);
-      if (config?.game === 'castle' && current.instance.exportSync) {
-        if (now - lastSyncPost > 70) {
+      if (config?.game === current.id && current.id !== 'broken-fly') {
+        if (now - lastSyncPost > (current.instance.exportSync ? 70 : 120)) {
           lastSyncPost = now;
           hostSyncVer = Math.max(hostSyncVer + 1, Date.now());
           const endpoint = arenaSyncEndpoint();
           fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ game: 'castle', state: current.instance.exportSync(), ver: hostSyncVer, host: hostId }),
+            body: JSON.stringify({ game: current.id, state: exportView(), ver: hostSyncVer, host: hostId }),
           }).catch(() => {});
         }
       }

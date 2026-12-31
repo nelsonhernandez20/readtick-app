@@ -9,6 +9,7 @@ export function createOverlayUI() {
   let giftEmoji = '';
   let giftPicture = ''; // imagen del regalo que se está procesando
   let likes = 0;
+  let lines = 0;
   const gifters = new Map();
 
   function drawGoal() {
@@ -22,6 +23,7 @@ export function createOverlayUI() {
     /** Línea corta abajo a la izquierda. `iconName` es un nombre de Lucide. */
     feed(text, iconName) {
       const line = document.createElement('div');
+      line.dataset.k = ++lines;
       // Los avisos de regalo muestran la imagen real del regalo recibido
       const isGift = iconName === 'gift';
       const picture = isGift ? giftPicture : '';

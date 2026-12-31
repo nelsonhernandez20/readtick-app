@@ -153,14 +153,27 @@ export function mount({ stage, ui }) {
       camera.updateProjectionMatrix();
     },
     update(dt) {
-      time += dt;
       if (pause > 0 && (pause -= dt) <= 0) newRound();
+      this.updateBroadcast(dt);
+      bar.querySelector('.meter i').style.left = `${50 + (shown / WIN) * 50}%`;
+    },
+    exportSync: () => ({ position, red: pullers.red.length, blue: pullers.blue.length }),
+    importSync(snap) {
+      position = Number(snap.position) || 0;
+      for (const team of ['red', 'blue']) {
+        const count = Math.min(12, Number(snap[team]) || 0);
+        while (pullers[team].length > count) rope.remove(pullers[team].pop());
+        while (pullers[team].length < count) addPuller(team);
+      }
+    },
+    /** Solo dibuja: en Studio las reglas las lleva el panel. */
+    updateBroadcast(dt) {
+      time += dt;
       shown += (position - shown) * Math.min(1, dt * 5);
       rope.position.z = -(shown / WIN) * 7;
       for (const team of ['red', 'blue']) {
         pullers[team].forEach((p, i) => (p.rotation.x = -TEAMS[team].side * (.25 + Math.sin(time * 6 + i) * .08)));
       }
-      bar.querySelector('.meter i').style.left = `${50 + (shown / WIN) * 50}%`;
       camera.position.set(9, 13, 17);
       camera.lookAt(0, 0, 0);
       renderer.render(scene, camera);

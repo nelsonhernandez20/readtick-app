@@ -196,6 +196,12 @@ export function mount({ stage, ui }) {
     ring.style.width = `${span * 100}%`;
   }
 
+  function render() {
+    camera.position.set(Math.sin(time * .1) * .4, 12.2, 12.6);
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+  }
+
   paintBoard();
   hudText();
 
@@ -358,9 +364,40 @@ export function mount({ stage, ui }) {
       }
 
       hudText();
-      camera.position.set(Math.sin(time * .1) * .4, 12.2, 12.6);
-      camera.lookAt(0, 0, 0);
-      renderer.render(scene, camera);
+      render();
+    },
+    exportSync: () => ({
+      floor: floor.scale.x,
+      fighters: fighters.map((f) => ({
+        id: f.uniqueId, name: f.nickname, x: f.mesh.position.x, y: f.mesh.position.y, z: f.mesh.position.z,
+        ry: f.mesh.rotation.y, scale: f.mesh.scale.x, visible: f.mesh.visible, shield: f.shield.visible,
+      })),
+    }),
+    importSync(snap) {
+      const list = (snap.fighters || []).slice(0, MAX);
+      if (fighters.some((f, i) => f.uniqueId !== list[i]?.id)) clearFighters(); // ronda nueva
+      list.forEach((s, i) => {
+        const f = fighters[i] || spawn(s.id, s.name);
+        const far = !f.target || Math.hypot(s.x - f.mesh.position.x, s.z - f.mesh.position.z) > 2;
+        f.target = s;
+        if (far) f.mesh.position.set(s.x, s.y, s.z);
+        f.mesh.rotation.y = s.ry;
+        f.mesh.scale.setScalar(s.scale);
+        f.mesh.visible = s.visible;
+        f.shield.visible = s.shield;
+      });
+      floor.scale.set(snap.floor, 1, snap.floor);
+      rim.scale.set(snap.floor, snap.floor, 1);
+    },
+    /** Solo dibuja: en Studio las reglas las lleva el panel. */
+    updateBroadcast(dt) {
+      time += dt;
+      const ease = 1 - Math.exp(-14 * dt);
+      for (const f of fighters) {
+        if (f.target) f.mesh.position.lerp(f.target, ease);
+        f.body.position.y = .46 + Math.abs(Math.sin(time * 8 + f.mesh.position.x)) * .08;
+      }
+      render();
     },
     destroy() {
       clearFighters();
