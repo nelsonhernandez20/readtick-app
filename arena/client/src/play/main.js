@@ -5,6 +5,7 @@ import { createOverlayUI } from './overlay.js';
 import { createBus } from '../bus.js';
 import { arenaSyncEndpoint, arenaUrl, arenaUser, isArenaViewer } from '../apiRoot.js';
 import { patch, snapshot } from './mirror.js';
+import { watchVoice } from '../arenaTts.js';
 import './play.css';
 
 // Cada juego se descarga solo cuando se elige
@@ -19,6 +20,8 @@ const LOADERS = {
   bomb: () => import('../games/bomb/index.js'),
   arena: () => import('../games/arena/index.js'),
   'broken-fly': () => import('../games/broken-fly/index.js'),
+  puerta: () => import('../games/puerta/index.js'),
+  bloques: () => import('../games/bloques/index.js'),
 };
 
 const frame = document.getElementById('frame');
@@ -38,6 +41,16 @@ let lastSyncWall = 0;
 // Basado en la hora para que siga creciendo aunque se recargue el panel
 const hostId = Date.now();
 let hostSyncVer = hostId;
+
+// Con el juego abierto en su propia ventana, el narrador necesita un clic aquí. En la vista previa habla el panel.
+if (!isViewer && window.parent === window) {
+  const hint = document.getElementById('voice-hint');
+  watchVoice((state) => {
+    hint.hidden = state === 'ok' || state === 'recorded';
+    hint.textContent = state === 'click' ? 'Haz clic aquí para activar la voz' : 'La voz no responde: cierra Chrome del todo y ábrelo otra vez';
+  });
+  window.addEventListener('pointerdown', () => { hint.hidden = true; });
+}
 
 if (isViewer) document.body.classList.add('broadcast');
 if (isViewer && !arenaUser()) {
@@ -131,18 +144,31 @@ async function setGame(id) {
 
 let seenFlashes = null;
 
-/** Lo que se ve en el panel. El Castillo y las escenas 3D mandan posiciones; el resto, su DOM. */
-function exportView() {
-  return {
-    scene: current.instance.exportSync?.(),
-    stage: current.id === 'castle' ? undefined : snapshot(stage),
-    ui: Object.fromEntries(MIRRORED.map((id) => {
-      const node = document.getElementById(id);
-      return [id, [node.className, snapshot(node)]];
-    })),
-    flashes,
-  };
+let watched = true; // el servidor dice si Studio está mirando
+let lastDom = { id: '', at: 0, text: '', number: hostId };
+
+/** El DOM cambia mucho menos que la escena: lleva número para no repetirlo en cada envío a Studio. */
+function exportDom(now) {
+  const every = current.instance.syncEvery ? 400 : 0;
+  if (lastDom.id === current.id && now - lastDom.at < every) return lastDom;
+  const stageCopy = current.id === 'castle' ? undefined : snapshot(stage);
+  const uiCopy = Object.fromEntries(MIRRORED.map((id) => {
+    const node = document.getElementById(id);
+    return [id, [node.className, snapshot(node)]];
+  }));
+  const text = JSON.stringify([stageCopy, uiCopy]);
+  const number = text === lastDom.text && lastDom.id === current.id ? lastDom.number : lastDom.number + 1;
+  lastDom = { id: current.id, at: now, text, number, stage: stageCopy, ui: uiCopy };
+  return lastDom;
 }
+
+/** Lo que se ve en el panel. El Castillo y las escenas 3D mandan posiciones; el resto, su DOM. */
+function exportView(now) {
+  const dom = exportDom(now);
+  return { scene: current.instance.exportSync?.(), stage: dom.stage, ui: dom.ui, dom: dom.number, flashes };
+}
+
+let viewerDom = 0; // último DOM que ya tiene Studio
 
 async function applyViewerSync(game, state, meta = {}) {
   if (!isViewer || !state) return;
@@ -151,7 +177,10 @@ async function applyViewerSync(game, state, meta = {}) {
   if (ver > 0 && ver <= lastSyncAppliedVer) return;
   if (!ver && at > 0 && at <= lastSyncAppliedAt) return;
   // El panel manda el juego que se está viendo; la config de otro usuario no puede cambiarlo
-  if (current?.id !== game) await setGame(game);
+  if (current?.id !== game) {
+    viewerDom = 0;
+    await setGame(game);
+  }
   if (current?.id !== game || ver < lastSyncAppliedVer) return;
   if (state.scene) current.instance.importSync?.(state.scene);
   if (state.stage) patch(stage, state.stage);
@@ -162,6 +191,7 @@ async function applyViewerSync(game, state, meta = {}) {
     if (node.className !== copy[0]) node.className = String(copy[0]);
     patch(node, copy[1]);
   }
+  if (state.ui) viewerDom = Number(state.dom) || 0;
   if (seenFlashes !== null && state.flashes > seenFlashes) showFlash();
   seenFlashes = state.flashes ?? 0;
   if (ver > 0) lastSyncAppliedVer = ver;
@@ -177,6 +207,21 @@ function dispatch(actionId, event) {
 
 function drawGuide() {
   if (!config) return;
+  if (config.game === 'puerta') {
+    ui.guide([]);
+    // Este juego enseña los regalos dentro de su escena
+    const game = gameById('puerta');
+    const chosen = giftsFor(config, game);
+    if (current?.id === 'puerta') {
+      current.instance.setGifts(Object.keys(chosen).filter((id) => !disabled.has(id)).map((id) => giftById(chosen[id]).image));
+    }
+    return;
+  }
+  if (config.game === 'bloques') {
+    ui.guide([]); // enseña sus diez poderes en su propio marcador
+    if (current?.id === 'bloques' && !isViewer) current.instance.setGifts(config, disabled);
+    return;
+  }
   ui.guide(Object.entries(gameById(config.game).actions)
     .filter(([id]) => !disabled.has(id))
     .map(([id, action]) => {
@@ -202,11 +247,19 @@ const applyConfig = async (next) => {
 socket.on('config', (next) => { void applyConfig(next); });
 
 fetch(arenaUrl('/api/arena/config'))
-  .then((r) => r.json())
-  .then((next) => {
-    if (next?.game && !config) void applyConfig(next);
+  .then(async (r) => {
+    const next = await r.json().catch(() => null);
+    if (!r.ok || !next?.game) throw new Error(next?.error || 'config');
+    if (!config) void applyConfig(next);
   })
-  .catch(() => {});
+  .catch(() => {
+    if (config || isViewer) return;
+    const boot = document.getElementById('boot-msg');
+    if (!boot) return;
+    boot.textContent = arenaUser()
+      ? 'No pude cargar el juego. Recarga la página o elige otro juego en el panel.'
+      : 'Falta el usuario: en el panel escribe tu @ y pulsa Conectar.';
+  });
 
 socket.on('gifts', (next) => {
   giftImages = next || {};
@@ -221,18 +274,23 @@ socket.on('sync', ({ game, state, at, ver }) => {
 });
 
 if (isViewer) {
-  const pollSync = () => {
+  const pollSync = async () => {
+    const started = performance.now();
     const endpoint = arenaSyncEndpoint();
-    if (!endpoint) return;
-    fetch(endpoint, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((row) => {
-        if (row?.ok) void applyViewerSync(row.game, row.state, { at: row.at, ver: row.ver });
-      })
-      .catch(() => {});
+    if (endpoint) {
+      try {
+        const row = await (await fetch(`${endpoint}${endpoint.includes('?') ? '&' : '?'}ver=${lastSyncAppliedVer}&dom=${viewerDom}`, {
+          cache: 'no-store', signal: AbortSignal.timeout(8000),
+        })).json();
+        if (row?.ok && row.state) await applyViewerSync(row.game, row.state, { at: row.at, ver: row.ver });
+      } catch { /* se reintenta en la próxima vuelta */ }
+    }
+    // Sin partida en marcha pregunta poco: una fuente olvidada en Studio no debe gastar el servidor
+    const idle = performance.now() - lastSyncWall > 10000;
+    const every = idle ? 1500 : current?.instance.syncEvery || 90;
+    setTimeout(pollSync, Math.max(20, every - (performance.now() - started)));
   };
-  pollSync();
-  setInterval(pollSync, 90);
+  void pollSync();
 
   // Tras un despliegue, la fuente de Studio se actualiza sola
   const loaded = document.querySelector('script[type=module][src]')?.src || '';
@@ -266,6 +324,10 @@ socket.on('game', (event) => {
     ui.currentGift('', '');
   } else if (event.type === 'like') {
     ui.addLikes(event.count);
+    if (current?.instance.likes) {
+      if (!disabled.has('likes')) current.instance.likes(event);
+      return;
+    }
     pendingLikes += event.count;
     for (let i = 0; i < 3 && pendingLikes >= LIKES_PER_ACTION; i++) {
       pendingLikes -= LIKES_PER_ACTION;
@@ -315,15 +377,21 @@ function loop(now) {
     } else {
       current.instance.update(dt, keys);
       if (config?.game === current.id && current.id !== 'broken-fly') {
-        if (now - lastSyncPost > (current.instance.exportSync ? 70 : 120)) {
+        const every = watched ? current.instance.syncEvery || (current.instance.exportSync ? 70 : 120) : 1000;
+        if (now - lastSyncPost > every) {
           lastSyncPost = now;
           hostSyncVer = Math.max(hostSyncVer + 1, Date.now());
           const endpoint = arenaSyncEndpoint();
-          if (endpoint) fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ game: current.id, state: exportView(), ver: hostSyncVer, host: hostId }),
-          }).catch(() => {});
+          if (endpoint) {
+            fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ game: current.id, state: exportView(now), ver: hostSyncVer, host: hostId }),
+            })
+              .then((r) => r.json())
+              .then((reply) => { watched = reply.watched !== false; })
+              .catch(() => {});
+          }
         }
       }
     }

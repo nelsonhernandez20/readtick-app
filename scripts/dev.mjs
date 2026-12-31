@@ -11,6 +11,7 @@ if (!existsSync('arena/node_modules')) {
 const children = [
   spawn('./node_modules/.bin/next', ['dev', '-p', '3000'], { stdio: 'inherit' }),
   spawn('npm', ['run', 'dev', '--prefix', 'arena'], { stdio: 'inherit' }),
+  spawn('node', ['signer/server.js'], { stdio: 'inherit' }),
 ];
 
 const stop = () => {

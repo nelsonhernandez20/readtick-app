@@ -1,5 +1,6 @@
 import { TRIVIA } from '../../../../shared/trivia.js';
-import { createBoard, createRoot, el, pick, shuffle } from '../lib.js';
+import { createDeck } from '../../deck.js';
+import { createBoard, createRoot, el, shuffle } from '../lib.js';
 import './trivia.css';
 
 const ROUND = 15; // segundos para responder
@@ -11,6 +12,7 @@ export function mount({ stage, ui }) {
     '<h2>TRIVIA</h2><p class="question"></p><div class="options"></div><div class="timer"><i></i></div><p class="clock"></p><p class="hint">Responde A, B, C o D en el chat</p><ol class="ranking"></ol>');
   const board = createBoard($('ranking'));
 
+  const deck = createDeck('trivia', TRIVIA, (one) => one.question);
   let item = null;
   let options = [];
   let votes = new Map(); // uniqueId -> { nickname, index }
@@ -35,16 +37,15 @@ export function mount({ stage, ui }) {
   }
 
   function next() {
-    const previous = item;
-    do item = pick(TRIVIA); while (item === previous);
-    const [question, correct, ...wrong] = item;
-    options = shuffle([{ text: correct, correct: true }, ...wrong.map((text) => ({ text, correct: false }))]);
+    item = deck.draw().item;
+    const wrong = shuffle(item.pool()).slice(0, 3);
+    options = shuffle([{ text: item.answer, correct: true }, ...wrong.map((text) => ({ text, correct: false }))]);
     votes = new Map();
     removed = new Set();
     golden = false;
     timer = total = ROUND;
     pause = 0;
-    $('question').textContent = question;
+    $('question').textContent = item.question;
     paint();
   }
 

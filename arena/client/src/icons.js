@@ -1,17 +1,17 @@
 // Iconos de la interfaz (Lucide). Solo se incluyen los que se usan.
 // Se piden por nombre en kebab-case: icon('gamepad-2').
 import {
-  Angry, Bomb, Brain, Calculator, Castle, CircleCheck, Circle, Coins, Copy, Crown, ExternalLink, Flag, Flame,
+  Angry, Blocks, Bomb, Brain, Calculator, Castle, CircleCheck, Circle, Coins, Copy, Crown, ExternalLink, Flag, Flame,
   Flower2, Gamepad2, Gem, Gift, Hand, Heart, HeartPulse, History, Lightbulb, MessageCircle, MessageSquare, Orbit,
   PartyPopper, Pause, Play, Plug, Rocket, RotateCcw, Search, Shield, SlidersHorizontal, Sparkles, SpellCheck, Swords,
-  Timer, Trophy, Unplug, UserPlus, Users, X, Zap, createElement,
+  Timer, Trophy, Unplug, UserPlus, Users, Volume2, X, Zap, createElement,
 } from 'lucide';
 
 const ICONS = {
-  Angry, Bomb, Brain, Calculator, Castle, CircleCheck, Circle, Coins, Copy, Crown, ExternalLink, Flag, Flame,
+  Angry, Blocks, Bomb, Brain, Calculator, Castle, CircleCheck, Circle, Coins, Copy, Crown, ExternalLink, Flag, Flame,
   Flower2, Gamepad2, Gem, Gift, Hand, Heart, HeartPulse, History, Lightbulb, MessageCircle, MessageSquare, Orbit,
   PartyPopper, Pause, Play, Plug, Rocket, RotateCcw, Search, Shield, SlidersHorizontal, Sparkles, SpellCheck, Swords,
-  Timer, Trophy, Unplug, UserPlus, Users, X, Zap,
+  Timer, Trophy, Unplug, UserPlus, Users, Volume2, X, Zap,
 };
 
 // 'flower-2' -> 'Flower2'

@@ -1551,7 +1551,7 @@ export function giftsFor(config, game) {
   const result = {};
   for (const action of GIFT_ACTIONS) {
     if (!game?.actions?.[action]) continue;
-    const id = giftById(chosen[action]) ? chosen[action] : DEFAULT_GIFTS[action];
+    const id = giftById(chosen[action]) ? chosen[action] : game.defaultGifts?.[action] || DEFAULT_GIFTS[action];
     result[action] = giftById(id) ? id : GIFTS[0].id;
   }
   return result;
@@ -1566,6 +1566,9 @@ export function actionForGift(config, game, event) {
   const map = giftsFor(config, game);
   const hit = GIFT_ACTIONS.find((action) => map[action] && map[action] === event.giftId);
   if (hit) return hit;
+  // Los regalos que el propio juego enseña en pantalla valen siempre
+  const shown = Object.values(game?.powerGifts || {}).find(([id]) => id === event.giftId);
+  if (shown) return `gift_${shown[1] >= 100 ? 'large' : shown[1] >= 10 ? 'medium' : 'small'}`;
   if (config?.giftOnly?.[game?.id]) return null;
   const fallback = `gift_${event.tier}`;
   return game?.actions?.[fallback] ? fallback : null;

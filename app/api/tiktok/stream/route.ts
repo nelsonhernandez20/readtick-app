@@ -34,5 +34,6 @@ export async function GET(req: NextRequest) {
     apiKey: process.env.EULERSTREAM_API_KEY || searchParams.get('apiKey') || '',
     sessionId: process.env.TIKTOK_SESSION_ID || searchParams.get('sessionId') || '',
     signal: req.signal,
+    resume: searchParams.get('resume') === '1',
   });
 }

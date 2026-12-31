@@ -26,6 +26,14 @@ const nextConfig = {
       { source: '/arena/:file*.html', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
       { source: '/arena/assets/:file*', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
       {
+        source: '/api/puerta/:path*',
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' },
+          { key: 'Access-Control-Allow-Headers', value: 'Content-Type' },
+        ],
+      },
+      {
         source: '/api/arena/:path*',
         headers: [
           { key: 'Access-Control-Allow-Origin', value: '*' },

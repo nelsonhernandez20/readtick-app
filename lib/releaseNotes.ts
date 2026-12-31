@@ -7,6 +7,16 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.0.8',
+    date: '31 dic 2026',
+    title: 'El lector se reconecta solo',
+    items: [
+      'Si TikTok corta la conexión o se reinicia el servidor, ReadTik vuelve a entrar solo y avisa mientras reconecta (web y Android).',
+      'Un error pasajero de TikTok ya no apaga la voz en la web.',
+      'Android: si el teléfono cambia de WiFi a datos o pierde la señal, la app lo detecta y reconecta.',
+    ],
+  },
+  {
     version: '1.0.7',
     date: '30 dic 2025',
     title: 'Spotify en Android (beta)',

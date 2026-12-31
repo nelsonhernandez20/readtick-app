@@ -13,8 +13,8 @@ const GIFTS = {
 const CHAT = [
   'rojo', 'azul', 'hola!', 'vamos', 'pasar',
   'a', 'b', 'c', 'd', '1', '2', '3', '4', '5',
-  ...Object.values(WORDS).flat(),
-  ...FLAGS.map((f) => f.name),
+  ...Object.values(WORDS).flatMap((list) => list.slice(0, 3)),
+  ...FLAGS.slice(0, 40).map((f) => f.name),
 ];
 // Frecuencia relativa en modo automático
 const WEIGHTS = { chat: 45, likes: 25, join: 14, gift_small: 10, follow: 4, gift_medium: 1.5, gift_large: .5 };

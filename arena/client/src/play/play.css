@@ -43,6 +43,7 @@ body.broadcast #frame {
 #flash.go { animation: flash .9s ease-out; }
 @keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
 #multi-hint { position: absolute; top: 0; left: 0; right: 0; z-index: 50; padding: 2cqw 2.4cqw; font-size: 2.8cqw; line-height: 1.35; color: #fff; background: linear-gradient(180deg, rgba(120,40,30,.92), rgba(120,40,30,.55)); pointer-events: none; text-align: center; }
+#voice-hint { position: absolute; bottom: 4cqw; left: 50%; translate: -50% 0; z-index: 51; margin: 0; padding: 2.4cqw 4cqw; border-radius: 99px; font-size: 3.4cqw; font-weight: 700; color: #111; background: #b9ff66; cursor: pointer; text-align: center; }
 canvas { display: block; }
 
 /* Iconos Lucide: miden 1em y toman el color del texto */

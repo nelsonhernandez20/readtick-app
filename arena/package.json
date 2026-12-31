@@ -13,6 +13,9 @@
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/bungee": "^6.0.2",
+    "@fontsource/comic-neue": "^6.0.0",
+    "@fontsource/lilita-one": "^6.0.0",
     "lucide": "^1.97.0",
     "three": "^0.188.0"
   },

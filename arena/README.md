@@ -15,6 +15,12 @@ npm run dev     # panel en http://localhost:5173
 | Palabra secreta | Palabras por chat |
 | Coliseo | Último en pie |
 | Broken Fly | Tú contra el agujero |
+| Puerta IA | El personaje lee el chat y decide quién pasa |
+| Carrera de bloques | Cada espectador corre en 3D; libre o rojo contra azul |
+
+El narrador de Carrera de bloques usa la voz del navegador y, si no responde, sus grabaciones de
+`client/public/narrador/`. Al cambiar una frase en `client/src/games/bloques/phrases.js` hay que grabarla:
+`node --env-file=../.env.local scripts/narrador-voz.mjs` (necesita ffmpeg y `GEMINI_API_KEY`).
 
 ## Uso
 1. Elige un juego en el panel. Cambiar de juego no desconecta TikTok.

@@ -1,8 +1,10 @@
 import { CATEGORIES, CATEGORY_ICONS, GAMES, TRIGGERS, gameById } from '../../../shared/games.js';
 import { GIFTS, giftById, giftsFor } from '../../../shared/gifts.js';
 import { hydrateIcons, icon, labeled } from '../icons.js';
+import { arenaUser, normalizeArenaUser } from '../apiRoot.js';
 import { bootArenaUser, createBus } from '../bus.js';
-import { bindArenaTts } from '../arenaTts.js';
+import { announce, bindArenaTts, narratorOn, readsChat, setArenaDoorMode, setNarrator, setReadsChat, watchVoice } from '../arenaTts.js';
+import { TEST_LINE } from '../games/bloques/phrases.js';
 import './panel.css';
 
 const $ = (id) => document.getElementById(id);
@@ -215,6 +217,7 @@ function renderPicker() {
 socket.on('config', (next) => {
   if (next.game !== config?.game) remember(next.game);
   config = next;
+  setArenaDoorMode(next.game === 'puerta');
   renderControls();
   renderSim();
   renderGames();
@@ -229,6 +232,28 @@ socket.on('gifts', (next) => {
 $('gift-only').onchange = () => {
   if (config) socket.emit('config:set', { giftOnly: { [config.game]: $('gift-only').checked } });
 };
+$('read-chat').checked = readsChat();
+$('read-chat').onchange = () => setReadsChat($('read-chat').checked);
+window.addEventListener('storage', (e) => { if (e.key === 'tf_tts_settings') $('read-chat').checked = readsChat(); });
+
+// ---- Narrador ----
+const VOICE_NOTES = {
+  ok: '',
+  recorded: 'El narrador usa su voz grabada porque la voz de este navegador no responde. Para volver a oír los comentarios, cierra Chrome del todo y ábrelo otra vez.',
+  click: 'Haz clic en esta página para que el navegador permita la voz.',
+  mute: 'La voz de este navegador no responde. Cierra Chrome del todo y ábrelo otra vez.',
+};
+watchVoice((state) => {
+  $('voice-note').textContent = VOICE_NOTES[state];
+  $('voice-note').hidden = state === 'ok';
+});
+$('narrator').checked = narratorOn();
+$('narrator').onchange = () => setNarrator($('narrator').checked);
+$('voice-test').onclick = () => {
+  $('narrator').checked = true;
+  setNarrator(true);
+  announce(TEST_LINE);
+};
 $('picker-close').onclick = closePicker;
 $('gift-picker').onclick = (e) => { if (e.target === $('gift-picker')) closePicker(); };
 $('picker-search').oninput = renderPicker;
@@ -240,11 +265,7 @@ socket.on('status', ({ status, message }) => {
     session.viewers = 0;
     drawSession();
   } else {
-    $('overlay-url').value = playUrl();
-    const preview = $('preview');
-    const hostSrc = playUrl();
-    if (preview && preview.getAttribute('src') !== hostSrc) preview.src = hostSrc;
-    $('overlay-url').value = broadcastUrl();
+    showUser();
   }
 });
 socket.on('viewers', (count) => {
@@ -270,46 +291,58 @@ for (const box of document.querySelectorAll('[data-widget]')) {
 }
 
 const savedUser = bootArenaUser();
-$('username').value = savedUser;
-$('connect').onsubmit = (e) => {
-  e.preventDefault();
-  localStorage.setItem('tiktokUser', $('username').value);
-  socket.emit('tiktok:connect', $('username').value);
+let connected = false; // se pulsó Conectar en esta sesión del panel
+const playOrigin = () => location.origin;
+const playBase = () => {
+  const url = new URL('/arena/play.html', playOrigin());
+  const user = arenaUser();
+  if (user) url.searchParams.set('username', user);
+  if (connected) url.searchParams.set('live', '1');
+  return url;
 };
-$('disconnect-btn').onclick = () => socket.emit('tiktok:disconnect');
-$('username').oninput = () => {
+const playUrl = () => playBase().href;
+const STUDIO_ORIGIN = 'https://readtik-signer.onrender.com';
+const broadcastUrl = () => {
+  const user = arenaUser();
+  return user ? `${STUDIO_ORIGIN}/arena/live/${encodeURIComponent(user)}` : '';
+};
+
+/** Enlace de Studio y vista previa del usuario elegido. */
+const showUser = () => {
   $('overlay-url').value = broadcastUrl();
   const preview = $('preview');
-  if (preview) preview.src = playUrl();
+  if (preview && preview.getAttribute('src') !== playUrl()) preview.src = playUrl();
 };
-if (savedUser && (sessionStorage.getItem('readtik_live_user') || localStorage.getItem('readtik_live_user'))) {
-  socket.emit('tiktok:connect', savedUser);
-}
+
+$('username').value = savedUser;
+if (normalizeArenaUser(savedUser)) socket.bindArenaRoom(savedUser);
+const previewFrame = $('preview');
+if (previewFrame) previewFrame.src = playUrl();
+$('status').dataset.status = 'idle';
+$('status').lastElementChild.textContent = arenaUser() ? 'Pulsa Conectar para entrar al directo' : 'Escribe tu @usuario de TikTok y pulsa Conectar';
+$('connect').onsubmit = (e) => {
+  e.preventDefault();
+  const user = $('username').value;
+  if (!socket.bindArenaRoom(user)) {
+    $('status').dataset.status = 'error';
+    $('status').lastElementChild.textContent = 'Usuario no válido (2–24 caracteres: letras, números, . o _)';
+    return;
+  }
+  connected = true;
+  showUser();
+  socket.emit('tiktok:connect', arenaUser());
+};
+$('disconnect-btn').onclick = () => socket.emit('tiktok:disconnect');
 window.addEventListener('storage', (event) => {
   if (event.key !== 'readtik_live_user') return;
   const next = (event.newValue || '').trim().replace(/^@/, '');
   if (!next) return;
   $('username').value = next;
-  $('overlay-url').value = broadcastUrl();
-  socket.emit('tiktok:connect', next);
+  socket.bindArenaRoom(next);
+  connected = true;
+  showUser();
+  socket.emit('tiktok:connect', arenaUser());
 });
-
-const playOrigin = () => (location.port === '5174' ? `${location.protocol}//${location.hostname}:3000` : location.origin);
-const playBase = () => {
-  const url = new URL('/arena/play.html', playOrigin());
-  const user = ($('username').value || savedUser).trim().replace(/^@/, '');
-  if (user) url.searchParams.set('username', user);
-  return url;
-};
-/** Vista previa del panel: aquí juegas (host). */
-const playUrl = () => playBase().href;
-/** TikTok Studio: HTML en readtik-signer (suele evitar captcha Cloudflare de readtik-web). */
-const STUDIO_ORIGIN = 'https://readtik-signer.onrender.com';
-const broadcastUrl = () => {
-  // Sin «?»: LIVE Studio guarda en disco un enlace con parámetros y no vuelve a pedir la página
-  const user = ($('username').value || savedUser).trim().replace(/^@/, '').toLowerCase();
-  return user ? `${STUDIO_ORIGIN}/arena/live/${encodeURIComponent(user)}` : '';
-};
 
 // URL del juego para OBS
 $('overlay-url').value = broadcastUrl();

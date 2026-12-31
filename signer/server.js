@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const xbogus = require('xbogus');
 
 const app = express();
@@ -37,7 +38,7 @@ function arenaUserOf(value) {
 function arenaSyncOf(user) {
   let row = arenaSyncs.get(user);
   if (!row) {
-    row = { game: '', state: null, at: 0, ver: 0, host: 0 };
+    row = { game: '', state: null, at: 0, ver: 0, host: 0, seen: 0 };
     arenaSyncs.set(user, row);
   }
   return row;
@@ -55,15 +56,25 @@ app.get(['/arena/sync', '/arena/sync/:user'], (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const user = arenaUserOf(req.params.user);
   const arenaSync = user ? arenaSyncs.get(user) : null;
+  if (arenaSync) arenaSync.seen = Date.now();
   if (!arenaSync?.state || Date.now() - arenaSync.at > 15_000) {
     return res.json({ ok: false });
   }
-  return res.json({
-    ok: true,
-    game: arenaSync.game,
-    state: arenaSync.state,
-    at: arenaSync.at,
-    ver: arenaSync.ver,
+  // Studio dice qué tiene ya: nada nuevo, o solo la escena. Render cobra lo que sale.
+  if (Number(req.query.ver) === arenaSync.ver) return res.json({ ok: true, ver: arenaSync.ver });
+  let { state } = arenaSync;
+  if (state.dom && Number(req.query.dom) === state.dom) {
+    const { stage, ui, ...rest } = state;
+    state = rest;
+  }
+  const body = JSON.stringify({ ok: true, game: arenaSync.game, state, at: arenaSync.at, ver: arenaSync.ver });
+  res.type('json');
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return res.send(body);
+  return zlib.gzip(body, { level: 4 }, (error, packed) => {
+    if (error) return res.send(body);
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.send(packed);
   });
 });
 
@@ -75,15 +86,16 @@ app.post(['/arena/sync', '/arena/sync/:user'], (req, res) => {
     return res.status(400).json({ ok: false, error: 'Faltan user, game o state' });
   }
   const arenaSync = arenaSyncOf(user);
+  const watched = Date.now() - arenaSync.seen < 10_000;
   const incoming = Number(ver) || 0;
   const hostId = Number(host) || 0;
   // Con dos paneles del mismo usuario manda el último; si se cierra, a los 3 s vuelve a mandar el otro.
   const fresh = arenaSync.state && Date.now() - arenaSync.at < 3000;
   if (fresh && (hostId < arenaSync.host || (hostId === arenaSync.host && incoming > 0 && incoming < arenaSync.ver))) {
-    return res.json({ ok: true, skipped: true, ver: arenaSync.ver });
+    return res.json({ ok: true, skipped: true, ver: arenaSync.ver, watched });
   }
-  arenaSyncs.set(user, { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId });
-  return res.json({ ok: true, ver: incoming || arenaSync.ver + 1 });
+  arenaSyncs.set(user, { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId, seen: arenaSync.seen });
+  return res.json({ ok: true, ver: incoming || arenaSync.ver + 1, watched });
 });
 
 // Healthcheck

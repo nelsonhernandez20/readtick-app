@@ -1,0 +1,91 @@
+/* Medidas en cqw: se ve igual en la vista previa, en OBS y en Studio.
+   Arriba queda sitio para la barra de TikTok y abajo para su chat. */
+.quiz.bloques { display: block; padding: 0; background: none; text-align: left; font-family: 'Lilita One', system-ui, sans-serif; font-weight: 400; color: #fff; pointer-events: none; }
+.bloques b, .bloques h3, .bloques h4 { font-weight: 400; }
+.names { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bloques ol, .bloques ul { list-style: none; }
+.bloques li span, .bloques .boxes b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloques li { display: flex; justify-content: space-between; align-items: center; gap: 1cqw; }
+
+.bloques .boxes { position: absolute; left: 1cqw; top: 19cqw; width: 26cqw; }
+.bloques .boxes p { background: rgba(14,12,22,.9); padding: .7cqw 1.2cqw; margin-bottom: .5cqw; }
+.bloques small { display: block; font-size: 1.95cqw; line-height: 1.15; color: #ffd83d; white-space: nowrap; overflow: hidden; }
+.bloques .boxes b { display: block; font-size: 2.9cqw; line-height: 1.2; }
+
+.bloques .left { position: absolute; left: 1cqw; top: 41cqw; width: 24cqw; font-size: 2.35cqw; }
+.bloques .order li { height: 2.95cqw; padding: 0 1cqw; margin-bottom: .25cqw; text-shadow: 0 .25cqw 0 rgba(0,0,0,.55); }
+.bloques .order li:first-child { outline: .35cqw solid #ffd83d; }
+.bloques .taps, .bloques .donors { margin-top: 1cqw; }
+.bloques .left small { background: rgba(14,12,22,.9); padding: .4cqw 1cqw; }
+.bloques .taps li, .bloques .donors li { background: rgba(14,12,22,.72); height: 2.8cqw; padding: 0 1cqw; }
+
+.bloques .center { position: absolute; top: 18.6cqw; left: 28cqw; width: 45cqw; text-align: center; display: flex; flex-direction: column; align-items: center; gap: .8cqw; }
+.bloques .count { display: none; font-size: 8cqw; line-height: 1; color: #ffe14d; -webkit-text-stroke: 1.5cqw #17131f; paint-order: stroke fill; white-space: nowrap; }
+.bloques .where { font-size: 2.9cqw; line-height: 1.15; -webkit-text-stroke: .8cqw #17131f; paint-order: stroke fill; white-space: nowrap; }
+.bloques .solo { background: #fff; color: #17131f; border-radius: 2cqw; padding: .8cqw 2.4cqw; font-size: 3.4cqw; line-height: 1.1; white-space: nowrap; box-shadow: 0 .5cqw 0 rgba(0,0,0,.35); }
+.bloques .teams { display: none; width: 100%; height: 5cqw; border-radius: 2.5cqw; overflow: hidden; border: .5cqw solid #fff; font-size: 3.3cqw; line-height: 4cqw; }
+.bloques .teams b { flex: 1 1 0; background: #e2243b; white-space: nowrap; transition: flex-grow .4s; }
+.bloques .teams b + b { background: #2f6fed; }
+.bloques .frenzy { position: relative; width: 100%; height: 3.2cqw; background: #17131f; border: .4cqw solid #17131f; overflow: hidden; }
+.bloques .frenzy i { display: block; height: 100%; background: linear-gradient(90deg, #ff4fa3, #e026c4); transition: width .3s; }
+.bloques .frenzy.on i { background: linear-gradient(90deg, #ff8a1f, #ffe14d); }
+.bloques .frenzy span { position: absolute; inset: 0; font-size: 2.2cqw; line-height: 2.5cqw; white-space: nowrap; }
+.bloques .tip { font-size: 3.3cqw; line-height: 1.2; min-height: 4.4cqw; white-space: nowrap; color: #ffe14d; -webkit-text-stroke: .9cqw #17131f; paint-order: stroke fill; }
+.bloques .powers em { font-style: normal; color: #6b4300; background: radial-gradient(circle at 35% 30%, #ffe88a, #f5b90f 70%); border-radius: 2cqw; padding: 0 1cqw; }
+
+.bloques .notes { position: absolute; right: 2cqw; top: 79cqw; width: 34cqw; display: flex; flex-direction: column; align-items: center; gap: 1.4cqw; text-align: center; }
+.bloques .notes p { animation: bloques-pop .3s ease-out; -webkit-text-stroke: .9cqw #17131f; paint-order: stroke fill; line-height: 1.08; max-width: 100%; }
+.bloques .notes b { display: block; font-size: 4.4cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloques .notes span { display: block; font-size: 2.8cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes bloques-pop { 0% { transform: scale(.3); } 70% { transform: scale(1.12); } 100% { transform: none; } }
+
+.bloques .donors li b { color: #ffd83d; }
+.bloques .map { position: absolute; right: 2.5cqw; top: 103cqw; width: 17cqw; text-align: center; }
+.bloques .map svg { display: block; width: 100%; filter: drop-shadow(0 .4cqw .5cqw rgba(0,0,0,.45)); }
+.bloques .map span { display: block; font-size: 2.3cqw; -webkit-text-stroke: .7cqw #17131f; paint-order: stroke fill; }
+
+.bloques .card { display: none; position: absolute; left: 9cqw; right: 9cqw; top: 47cqw; background: rgba(14,12,22,.93); padding: 1.6cqw 2.6cqw 2cqw; font-size: 3cqw; }
+.bloques .card h3 { text-align: center; font-size: 4.3cqw; color: #ffe14d; line-height: 1.25; }
+.bloques .card p { text-align: center; color: #5dff8b; font-size: 2.7cqw; margin-top: .8cqw; }
+.bloques .powers li { height: 5.6cqw; justify-content: flex-start; gap: 1.6cqw; }
+.bloques .powers em { flex: none; width: 8.4cqw; text-align: center; font-size: 2.6cqw; line-height: 1.25; }
+.bloques .powers b { flex: 1; font-size: 3.3cqw; }
+.bloques .powers li span { font-size: 2.5cqw; }
+.bloques .powers i { width: 5.4cqw; height: 5.4cqw; }
+/* Regalo con su imagen; el «×2» va encima, en la esquina */
+.bloques .powers i, .bloques .gifts i { position: relative; flex: none; display: block; }
+.bloques .powers img, .bloques .gifts img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 .2cqw .4cqw rgba(0,0,0,.6)); }
+.bloques .powers u, .bloques .gifts u { position: absolute; right: -.8cqw; bottom: -.5cqw; font-size: 2.3cqw; line-height: 1; text-decoration: none; color: #fff; -webkit-text-stroke: .7cqw #17131f; paint-order: stroke fill; }
+.bloques .gifts { position: absolute; right: 1cqw; top: 31cqw; width: 23cqw; background: rgba(14,12,22,.72); border-radius: 1.6cqw; padding: .6cqw .8cqw; }
+.bloques .gifts:empty { display: none; }
+.bloques .gifts li { height: 4.5cqw; justify-content: flex-start; gap: 1.2cqw; }
+.bloques .gifts i { width: 4.3cqw; height: 4.3cqw; }
+.bloques .gifts b { font-size: 2.35cqw; white-space: nowrap; }
+.bloques .both { display: flex; gap: 3cqw; }
+.bloques .both ol { flex: 1; min-width: 0; font-size: 2.8cqw; line-height: 1.5; }
+.bloques .both h4 { color: #5dff8b; font-size: 2.7cqw; }
+.bloques .both b { flex: none; color: #ffe14d; }
+
+.bloques .arrival { position: absolute; left: 3cqw; right: 3cqw; top: 120cqw; padding: 1.4cqw; border-radius: 4cqw; border: .7cqw solid #fff; background: #d8142b; text-align: center; opacity: 0; transform: scale(.8); transition: .2s; }
+.bloques .arrival.show { opacity: 1; transform: none; }
+.bloques .arrival b { display: block; font-size: 5.6cqw; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloques .arrival span { color: #ffe14d; font-size: 3.3cqw; line-height: 1.1; }
+.bloques .podium { display: none; position: absolute; top: 27cqw; left: 0; right: 0; text-align: center; font-size: 4.2cqw; -webkit-text-stroke: 1cqw #17131f; paint-order: stroke fill; }
+.bloques .podium b { display: block; padding: 0 4cqw; font-size: 9.5cqw; line-height: 1.15; color: #ffe14d; -webkit-text-stroke: 2cqw #17131f; paint-order: stroke fill; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Cada fase enseña lo suyo */
+.bloques.versus.race .teams { display: flex; }
+.bloques.versus.race .solo { display: none; }
+.bloques.lobby .count, .bloques.lobby .card, .bloques.podium > .podium { display: block; }
+.bloques.lobby .gifts, .bloques.podium .gifts, .bloques.lobby .left, .bloques.lobby .frenzy, .bloques.lobby .map, .bloques.lobby .notes { display: none; }
+.bloques.lobby .where { font-size: 3.6cqw; }
+.bloques.lobby.ready .card, .bloques.lobby.ready .where, .bloques.lobby.ready .solo, .bloques.lobby.ready .tip { display: none; }
+.bloques.lobby.ready .count { font-size: 11cqw; }
+.bloques.podium .boxes, .bloques.podium .left, .bloques.podium .center, .bloques.podium .map, .bloques.podium .notes { display: none; }
+.bloques.podium.table .card { display: block; top: 21cqw; left: 3cqw; right: 3cqw; background: none; padding: 0; }
+.bloques.podium.table > .podium { display: none; }
+.bloques .results h3 { background: #d8142b; border: .6cqw solid #fff; border-radius: 4cqw 4cqw 0 0; border-bottom: 0; padding-top: 1cqw; color: #fff; }
+.bloques .results p { background: #d8142b; border: .6cqw solid #fff; border-top: 0; border-radius: 0 0 4cqw 4cqw; color: #ffe14d; margin: 0 0 1.6cqw; padding-bottom: 1cqw; }
+.bloques .results ol { columns: 2; column-gap: 1cqw; }
+.bloques .results li { break-inside: avoid; height: 4cqw; padding: 0 1.4cqw; margin-bottom: .4cqw; font-size: 2.9cqw; text-shadow: 0 .3cqw 0 rgba(0,0,0,.55); }
+.bloques .results b { flex: none; }

@@ -17,7 +17,7 @@
   <header class="top">
     <div class="brand"><span class="logo"><i data-icon="play"></i></span> Read<span class="brand-tik">Tik</span> Arena</div>
     <a class="back-link" href="/">Lector</a>
-    <div id="status"><i></i><span>Conectando con el servidor...</span></div>
+    <div id="status" data-status="idle"><i></i><span>Escribe tu @usuario y pulsa Conectar</span></div>
   </header>
 
   <section id="live-bar">
@@ -35,7 +35,7 @@
     </div>
     <p class="hint">Si olvidaste conectar el directo en el lector, hazlo aquí. Pega la URL en TikTok Studio o OBS como fuente de navegador.</p>
     <p class="hint warn"><strong>Juega</strong> en la vista previa de la derecha (WASD / flechas) y deja esa ventana a la vista. En TikTok Studio usa el enlace de arriba: termina en tu usuario y solo copia tu partida. Copia todos los juegos menos <strong>Broken Fly</strong> (ese necesita <strong>Captura de ventana</strong>).</p>
-    <p class="hint">Los comentarios se leen en voz alta aquí con la misma configuración que en <strong>Inicio</strong> (botón «Efectos y comentarios»). Si no oyes nada, pulsa <strong>Conectar</strong> de nuevo o revisa que no esté en «Solo sonido» u «Efectos off».</p>
+    <p class="hint">Los comentarios se leen en voz alta aquí con la misma configuración que en <strong>Inicio</strong> (botón «Efectos y comentarios»). Para no escucharlos, quita <strong>Leer comentarios</strong> en <strong>Controles</strong>. Si no oyes nada, pulsa <strong>Conectar</strong> de nuevo o revisa que no esté en «Solo sonido» u «Efectos off».</p>
   </section>
 
   <div class="layout">
@@ -75,6 +75,18 @@
         <section class="fold open">
           <button type="button" class="fold-head" aria-expanded="true">Ajustes del directo</button>
           <div class="fold-body settings">
+            <label class="setting">
+              <span class="setting-icon"><i data-icon="message-square"></i></span>
+              <span><b>Leer comentarios</b><small>En voz alta, aquí y en Inicio</small></span>
+              <input type="checkbox" id="read-chat" />
+            </label>
+            <label class="setting">
+              <span class="setting-icon"><i data-icon="volume-2"></i></span>
+              <span><b>Narrador del juego</b><small>Comenta la Carrera de bloques</small></span>
+              <input type="checkbox" id="narrator" />
+            </label>
+            <button type="button" id="voice-test" class="wide">Probar voz</button>
+            <p class="hint warn" id="voice-note" role="status" hidden></p>
             <label class="setting">
               <span class="setting-icon"><i data-icon="trophy"></i></span>
               <span><b>Mejores donadores</b><small>Los 3 que más diamantes llevan</small></span>

@@ -1,7 +1,13 @@
 import { giftByName } from '../../shared/gifts.js';
-import { arenaUrl, arenaUser, isArenaViewer } from './apiRoot.js';
+import { arenaUrl, arenaUser, isArenaViewer, normalizeArenaUser } from './apiRoot.js';
 
 const TIERS = { medium: 10, large: 100 };
+
+/** Foto de perfil: TikTok manda una dirección o una lista. */
+function avatarOf(ev) {
+  const url = [ev.profilePictureUrl].flat()[0];
+  return typeof url === 'string' && url.startsWith('https://') ? url : '';
+}
 
 function toGameEvent(ev) {
   if (!ev?.type || ev.type === 'status' || ev.type === 'roomUser' || ev.type === 'share') return null;
@@ -12,7 +18,7 @@ function toGameEvent(ev) {
   if (ev.type === 'follow') return { type: 'follow', uniqueId, nickname };
   if (ev.type === 'chat') {
     const text = String(ev.comment || ev.text || '').trim().slice(0, 120);
-    return text ? { type: 'chat', uniqueId, nickname, text } : null;
+    return text ? { type: 'chat', uniqueId, nickname, avatar: avatarOf(ev), text } : null;
   }
   if (ev.type === 'like') {
     return { type: 'like', uniqueId, nickname, count: Math.max(1, Number(ev.likeCount || ev.count) || 1) };
@@ -27,6 +33,7 @@ function toGameEvent(ev) {
       tier,
       uniqueId,
       nickname,
+      avatar: avatarOf(ev),
       giftName: ev.giftName || 'Regalo',
       giftId: ev.giftId && String(ev.giftId).length < 24 && !/^\d+$/.test(String(ev.giftId)) ? ev.giftId : (known?.id || ''),
       giftPicture: known?.image || ev.giftPicture || ev.giftPictureUrl || '',
@@ -47,10 +54,33 @@ export function createBus() {
   let liveUser = '';
   let channel = null;
   let retry = null;
+  let wasLive = false; // ya entró al directo: al volver, el servidor insiste
+  const search = new URLSearchParams(location.search);
+  const isPlay = /\/play\.html$/.test(location.pathname);
+  const embedded = isPlay && window.parent !== window; // vista previa: la maneja el panel
+
+  const announceLive = (username) => {
+    fetch(arenaUrl('/api/arena/live'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username }),
+    }).catch(() => {});
+  };
+
+  /** Lo que el servidor recordaba al abrir el canal. No conecta el panel ni corta un directo que sigue vivo aquí. */
+  const onLiveSnapshot = (username) => {
+    if (username) {
+      if (isPlay && !embedded) joinLive(username, false);
+    } else if (!isPlay && liveUser) announceLive(liveUser); // el servidor se reinició y lo olvidó
+  };
 
   const openChannel = () => {
-    if (channel || !arenaUser()) return;
+    if (!arenaUser()) return;
+    channel?.close();
+    channel = null;
     channel = new EventSource(arenaUrl('/api/arena/channel'));
+    let snapshot = true;
+    channel.onopen = () => { snapshot = true; };
     channel.onmessage = (message) => {
       try {
         const data = JSON.parse(message.data);
@@ -62,8 +92,11 @@ export function createBus() {
         else if (data.channel === 'auto') fire('sim:auto', data.running);
         else if (data.channel === 'live') {
           if (isArenaViewer()) return;
-          if (data.username) joinLive(data.username, false);
-          else if (!new URLSearchParams(location.search).get('username')) leaveLive(false);
+          const first = snapshot;
+          snapshot = false;
+          if (first) onLiveSnapshot(data.username);
+          else if (data.username) joinLive(data.username, false);
+          else leaveLive(false);
         }
       } catch {
         // ignore
@@ -77,30 +110,26 @@ export function createBus() {
     live = null;
     liveUser = '';
     fire('status', { status: 'disconnected', message: announce ? 'Arena salió del directo. El lector puede seguir conectado.' : 'Desconectado de TikTok Live.' });
-    if (announce) {
-      fetch(arenaUrl('/api/arena/live'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: '' }),
-      }).catch(() => {});
-    }
+    if (announce) announceLive('');
   };
 
-  const joinLive = (username, announce) => {
+  const joinLive = (username, announce, resume = false) => {
     const clean = String(username || '').trim().replace(/^@/, '');
     if (!clean) return;
     if (!announce && live && liveUser === clean) return;
     clearTimeout(retry);
     live?.close();
     liveUser = clean;
+    if (!resume) wasLive = false;
     fire('status', { status: 'connecting', message: `Conectando con @${clean}...` });
     live = new EventSource(
-      arenaUrl(`/api/tiktok/stream?username=${encodeURIComponent(clean)}&client=arena`)
+      arenaUrl(`/api/tiktok/stream?username=${encodeURIComponent(clean)}&client=arena${resume ? '&resume=1' : ''}`)
     );
     live.onmessage = (message) => {
       try {
         const data = JSON.parse(message.data);
         if (data.type === 'status') {
+          wasLive = data.status === 'connected' || (data.status === 'connecting' && wasLive);
           fire('status', { status: data.status, message: data.message || data.status });
           return;
         }
@@ -117,9 +146,9 @@ export function createBus() {
     live.onerror = () => {
       live?.close();
       live = null;
-      fire('status', { status: 'error', message: 'Conexión perdida con el servidor. Reintentando...' });
+      fire('status', { status: 'connecting', message: 'Se perdió la conexión con el servidor. Reconectando...' });
       clearTimeout(retry);
-      retry = setTimeout(() => joinLive(clean, false), 3500);
+      retry = setTimeout(() => joinLive(clean, false, wasLive), 3500);
     };
     if (announce) {
       sessionStorage.setItem('readtik_live_user', clean);
@@ -128,21 +157,32 @@ export function createBus() {
       channel?.close();
       channel = null;
       openChannel();
-      fetch(arenaUrl('/api/arena/live'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: clean }),
-      }).catch(() => {});
+      announceLive(clean);
     }
   };
 
   openChannel();
-  const search = new URLSearchParams(location.search);
   const isViewOnly = isArenaViewer();
   const fromQuery = search.get('username');
-  if (fromQuery && !isViewOnly) joinLive(fromQuery, false);
+  // La vista previa solo entra al directo cuando el panel ya pulsó Conectar (live=1)
+  if (fromQuery && !isViewOnly && (!embedded || search.get('live') === '1')) joinLive(fromQuery, false);
+
+  const bindArenaRoom = (username) => {
+    const clean = normalizeArenaUser(username);
+    if (!clean) return false;
+    try {
+      sessionStorage.setItem('readtik_live_user', clean);
+      localStorage.setItem('readtik_live_user', clean);
+      localStorage.setItem('tiktokUser', clean);
+    } catch {
+      // ignore
+    }
+    openChannel();
+    return true;
+  };
 
   return {
+    bindArenaRoom,
     on(name, fn) {
       const list = listeners.get(name) || [];
       list.push(fn);

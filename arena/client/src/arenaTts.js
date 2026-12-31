@@ -1,3 +1,5 @@
+import { clipFile } from './games/bloques/clips.js';
+
 /** Voz en Arena: usa tf_tts_settings del lector principal (misma pestaña / mismo dominio). */
 const DEFAULT = {
   enabled: true,
@@ -21,7 +23,27 @@ const DEFAULT = {
 };
 
 let settings = loadSettings();
+let doorMode = false;
+
+export function setArenaDoorMode(on) {
+  doorMode = !!on;
+}
+
+/** Leer comentarios: mismo ajuste que en Inicio, así vale para la pestaña que esté leyendo. */
+export function readsChat() {
+  return loadSettings().readChat;
+}
+
+export function setReadsChat(on) {
+  settings = { ...loadSettings(), readChat: on };
+  localStorage.setItem('tf_tts_settings', JSON.stringify(settings));
+  if (on) return;
+  queue = [];
+  if (speaking) speechSynthesis.cancel();
+}
+
 let queue = [];
+let headline = null; // lo último que quiere decir el narrador de un juego: { text, recorded }
 let speaking = false;
 let watchdog = null;
 let current = null; // referencia viva: sin ella Chrome puede perder el evento `end`
@@ -71,27 +93,105 @@ function pickVoice() {
   return voices.find((v) => v.lang?.startsWith('es')) || voices[0];
 }
 
+/** Avisa de cómo suena la voz: 'ok', 'recorded' (el navegador no habla: narrador grabado), 'click' (falta un clic) o 'mute'. */
+let onVoice = () => {};
+export function watchVoice(listener) {
+  onVoice = listener;
+}
+
+const NARRATOR_KEY = 'readtik_narrator';
+/** El narrador tiene interruptor propio: no depende de «Solo sonido» ni de «Leer comentarios». */
+export function narratorOn() {
+  return localStorage.getItem(NARRATOR_KEY) !== 'off';
+}
+export function setNarrator(on) {
+  localStorage.setItem(NARRATOR_KEY, on ? 'on' : 'off');
+  if (on) return;
+  headline = null;
+  clip?.pause();
+}
+
 function processQueue() {
-  if (speaking || !queue.length || typeof speechSynthesis === 'undefined') return;
+  if (speaking || !(headline || queue.length)) return;
   speaking = true;
-  const text = queue.shift();
+  const line = headline;
+  headline = null;
+  if (line && browserMute) playClip(line.recorded);
+  else say(line?.text || queue.shift(), pickVoice(), line?.recorded);
+}
+
+let browserMute = false; // la voz del navegador no arranca: el narrador usa sus grabaciones
+let clip = null;
+let lastTry = 0;
+
+/** Frase grabada: suena como cualquier otro audio, sin depender de la voz del navegador. */
+function playClip(recorded) {
+  const audio = new Audio(`/arena/narrador/${clipFile(recorded)}`);
+  clip = audio;
+  audio.volume = Math.max(0.1, Math.min(1, settings.volume ?? 1));
+  let over = false;
+  const done = (state) => {
+    if (over) return;
+    over = true;
+    clearTimeout(limit);
+    if (state) onVoice(state);
+    speaking = false;
+    setTimeout(processQueue, 120);
+  };
+  const limit = setTimeout(() => { audio.pause(); done(); }, 15000);
+  audio.onplaying = () => onVoice('recorded');
+  audio.onended = () => done();
+  audio.onpause = () => done();
+  audio.onerror = () => done('mute');
+  audio.play().catch((error) => done(error.name === 'NotAllowedError' ? 'click' : 'mute'));
+}
+
+function say(text, voice, recorded = '', retried = false) {
   const utter = new SpeechSynthesisUtterance(text);
   utter.rate = Math.max(0.2, Math.min(2.5, settings.rate || 1.1));
   utter.pitch = Math.max(0, Math.min(2, settings.pitch || 1));
   utter.volume = Math.max(0.1, Math.min(1, settings.volume ?? 1));
-  const voice = pickVoice();
   if (voice) utter.voice = voice;
   utter.lang = voice?.lang || 'es-ES';
   current = utter;
-  const done = () => {
+  let started = false;
+  const done = (event) => {
     if (current !== utter) return;
     clearTimeout(watchdog);
+    clearTimeout(silent);
     current = null;
+    const cut = event?.error === 'canceled' || event?.error === 'interrupted';
+    if (!started && !cut) {
+      // Terminó sin llegar a sonar: se intenta una vez con otra voz instalada en el equipo
+      const other = !retried && !event?.stuck && voices.find((v) => v !== voice && v.localService && v.lang?.startsWith('es'));
+      if (other) {
+        say(text, other, recorded, true);
+        return;
+      }
+      if (event?.error !== 'not-allowed') browserMute = true;
+      if (recorded && browserMute) {
+        playClip(recorded);
+        return;
+      }
+      onVoice(browserMute ? 'mute' : 'click');
+    }
     speaking = false;
     setTimeout(processQueue, 120);
   };
+  utter.onstart = () => {
+    started = true;
+    browserMute = false;
+    clearTimeout(silent);
+    onVoice('ok');
+  };
   utter.onend = done;
   utter.onerror = done;
+  // Con el motor de voz atascado Chrome no avisa de nada: si no arranca pronto, no va a hablar
+  const silent = setTimeout(() => {
+    utter.onstart = null;
+    done({ stuck: true });
+    speechSynthesis.cancel();
+  }, 3500);
   // Si Chrome se queda colgado, se descarta la frase y sigue con la cola
   watchdog = setTimeout(() => {
     speechSynthesis.cancel();
@@ -120,6 +220,9 @@ async function speak(text, priority = false) {
   // El navegador exige un clic o tecla; jugar en la vista previa también cuenta
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   if (await readerIsSpeaking()) return;
+  // Con la voz averiada se prueba un comentario de vez en cuando, por si vuelve, sin tapar al narrador
+  if (browserMute && Date.now() - lastTry < 60000) return;
+  lastTry = Date.now();
   if (priority) queue.unshift(text);
   else {
     if (queue.length > 12) queue.splice(0, 4);
@@ -128,8 +231,32 @@ async function speak(text, priority = false) {
   processQueue();
 }
 
+/**
+ * Voz del narrador de un juego. Va antes que los comentarios en cola y, si se acumula,
+ * solo queda la última frase. En la vista previa habla el panel, para que todo salga por una sola cola.
+ */
+export function announce(text, recorded = text) {
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: 'arena-announce', text, recorded }, location.origin);
+    return;
+  }
+  if (!narratorOn()) return;
+  if (typeof speechSynthesis === 'undefined') browserMute = true;
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+    onVoice('click');
+    return;
+  }
+  settings = loadSettings();
+  headline = { text: String(text).slice(0, 200), recorded: String(recorded) };
+  processQueue();
+}
+
 export function bindArenaTts(socket) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+  window.addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.data?.type === 'arena-announce') announce(e.data.text, e.data.recorded);
+  });
 
   speechSynthesis.addEventListener('voiceschanged', () => {
     voices = speechSynthesis.getVoices();
@@ -145,7 +272,7 @@ export function bindArenaTts(socket) {
     if (!settings.enabled) return;
 
     if (event.type === 'chat') {
-      if (!settings.readChat) return;
+      if (doorMode || !settings.readChat) return;
       const comment = String(event.text || event.comment || '').trim();
       if (!comment) return;
       if (settings.ignoreCommands && (comment.startsWith('!') || comment.startsWith('/'))) return;

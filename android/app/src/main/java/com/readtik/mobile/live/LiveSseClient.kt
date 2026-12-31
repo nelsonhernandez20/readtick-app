@@ -27,7 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class LiveSseClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(90, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
+        // El servidor manda una señal cada 15 s: sin nada en 45 s, la conexión murió (p. ej. al pasar de WiFi a datos)
+        .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build(),
@@ -38,13 +39,20 @@ class LiveSseClient(
     private val closed = AtomicBoolean(false)
     private val retryAttempt = AtomicInteger(0)
 
+    /** Ya entró al directo: al volver, el servidor sabe que tiene que insistir. */
+    private val wasLive = AtomicBoolean(false)
+
     fun connect(username: String): Flow<LiveEvent> = callbackFlow {
         closed.set(false)
         retryAttempt.set(0)
+        wasLive.set(false)
         val factory = EventSources.createFactory(client)
         val url =
             "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/tiktok/stream?username=${java.net.URLEncoder.encode(username, "UTF-8")}"
-        val request = Request.Builder().url(url).header("Accept", "text/event-stream").build()
+        fun request() = Request.Builder()
+            .url(if (wasLive.get()) "$url&resume=1" else url)
+            .header("Accept", "text/event-stream")
+            .build()
 
         lateinit var openConnection: () -> Unit
 
@@ -63,22 +71,28 @@ class LiveSseClient(
             if (closed.get()) return@openConnection
             source?.cancel()
             source = factory.newEventSource(
-                request,
+                request(),
                 object : EventSourceListener() {
                     override fun onOpen(eventSource: EventSource, response: Response) {
                         retryAttempt.set(0)
                     }
 
                     override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                        parse(data)?.let { trySend(it) }
+                        val event = parse(data) ?: return
+                        if (event.type == "status" && event.status != "connecting") {
+                            wasLive.set(event.status == "connected")
+                        }
+                        trySend(event)
                     }
 
                     override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
+                        // Desconectar también corta: sin esto la pantalla quedaría en "Reconectando"
+                        if (closed.get()) return
                         trySend(
                             LiveEvent(
                                 type = "status",
-                                status = "error",
-                                message = "Conexión perdida con el servidor. Reintentando...",
+                                status = "connecting",
+                                message = "Se perdió la conexión con el servidor. Reconectando...",
                             ),
                         )
                         scheduleReconnect()

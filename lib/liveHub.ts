@@ -101,17 +101,39 @@ type Room = {
   username: string;
   subscribers: Set<Subscriber>;
   connection: WebcastPushConnection | null;
-  heartbeat: NodeJS.Timeout | null;
   lastStatus: HubEvent | null;
   apiKey: string;
   sessionId: string;
   starting: boolean;
+  /** Cambia en cada intento: lo que llegue de una conexión anterior se ignora. */
+  run: number;
+  /** Ya estuvo dentro del directo: un corte se reintenta hasta que termine o se vayan todos. */
+  wasLive: boolean;
+  failures: number;
+  offlineReplies: number;
+  retryTimer: NodeJS.Timeout | null;
+  silenceTimer: NodeJS.Timeout | null;
+  lastData: number;
   stop: () => void;
 };
+
+/** Espera antes de cada nuevo intento; el último valor se repite. */
+const RETRY_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 60_000];
+const RATE_LIMIT_MS = 60_000;
+/** Sin haber entrado nunca al directo no se insiste para siempre. */
+const MAX_FIRST_FAILURES = 8;
+/** Tras un corte, TikTok puede decir un momento que no hay directo aunque siga. */
+const MAX_OFFLINE_REPLIES = 5;
+/** TikTok manda datos cada pocos segundos: tanto silencio es una conexión muerta que nadie cerró. */
+const SILENCE_MS = 180_000;
+
+/** TikTok no distingue mayúsculas: "Ana" y "ana" comparten una sola conexión. */
+const roomKey = (username: string) => username.trim().toLowerCase();
 
 const hubGlobal = globalThis as typeof globalThis & {
   __readtikLiveRooms?: Map<string, Room>;
   __readtikLiveHooked?: boolean;
+  __readtikKeepAwake?: NodeJS.Timeout;
 };
 const rooms = hubGlobal.__readtikLiveRooms ?? new Map<string, Room>();
 hubGlobal.__readtikLiveRooms = rooms;
@@ -170,21 +192,83 @@ function roomStopped(room: Room) {
   return status === 'disconnected' || status === 'error' || status === 'ended';
 }
 
-/** Si TikTok cortó la sala, el siguiente que se conecta tiene que volver a entrar. Si no, todos reciben el corte viejo. */
+/** Entrar ya: alguien pulsó Conectar con la sala parada o esperando el próximo intento. */
 function restartRoom(room: Room) {
   if (room.starting) return;
   room.stop();
   room.lastStatus = null;
+  room.failures = 0;
+  room.offlineReplies = 0;
   void startRoom(room, room.apiKey, room.sessionId);
 }
 
+function giveUp(room: Room, status: 'error' | 'ended', message: string) {
+  room.stop();
+  room.wasLive = false;
+  setStatus(room, { type: 'status', status, message, timestamp: Date.now() });
+}
+
+/** Vuelve a entrar solo, cada vez más espaciado para no gastar el límite de conexiones de TikTok. */
+function scheduleRetry(room: Room, reason: string, minDelay = 0) {
+  room.stop();
+  const delay = Math.max(minDelay, RETRY_MS[Math.min(room.failures, RETRY_MS.length - 1)]);
+  room.failures += 1;
+  console.warn(`[Live] @${room.username}: ${reason} Intento ${room.failures} en ${delay / 1000}s.`);
+  // "connecting" y no un estado nuevo: la app Android instalada ya sabe mostrarlo
+  setStatus(room, {
+    type: 'status',
+    status: 'connecting',
+    message: `${reason} Reconectando en ${delay / 1000} s...`,
+    timestamp: Date.now(),
+  });
+  room.retryTimer = setTimeout(() => {
+    room.retryTimer = null;
+    void startRoom(room, room.apiKey, room.sessionId);
+  }, delay);
+}
+
+function onConnectFailed(room: Room, errMsg: string) {
+  const has = (...parts: string[]) => parts.some((part) => errMsg.includes(part));
+
+  if (has("isn't online", 'offline', 'Failed to retrieve Room ID', 'LIVE has ended')) {
+    room.offlineReplies += 1;
+    if (!room.wasLive) {
+      giveUp(room, 'error', `@${room.username} no está transmitiendo en vivo actualmente. Inicia tu directo en TikTok y vuelve a intentar, o ingresa el Room ID numérico del live.`);
+    } else if (room.offlineReplies >= MAX_OFFLINE_REPLIES) {
+      giveUp(room, 'ended', `El directo de @${room.username} parece haber terminado. Si sigues en vivo, pulsa Conectar.`);
+    } else {
+      scheduleRetry(room, 'TikTok no encuentra el directo.');
+    }
+    return;
+  }
+
+  let reason = 'No se pudo conectar con TikTok.';
+  let minDelay = 0;
+  if (has('Rate Limited', 'Too many connections', 'rate limit')) {
+    reason = 'TikTok limitó las conexiones por un momento.';
+    minDelay = RATE_LIMIT_MS;
+  } else if (has('Business plan', 'PremiumFeature', 'Failed to sign')) {
+    reason = 'No se pudo verificar la firma de la transmisión.';
+  } else if (has('502', 'Bad Gateway', 'servidor de firmas')) {
+    reason = 'El servidor de firmas está despertando.';
+  }
+
+  if (!room.wasLive && room.failures >= MAX_FIRST_FAILURES) {
+    giveUp(room, 'error', `${reason} Verifica que el directo esté público y vuelve a conectar. (${errMsg})`);
+  } else {
+    scheduleRetry(room, reason, minDelay);
+  }
+}
+
 async function startRoom(room: Room, apiKey: string, sessionId: string) {
+  const run = ++room.run;
+  const stale = () => room.run !== run || rooms.get(room.username) !== room;
   room.starting = true;
   hookParserWarnings();
   setStatus(room, {
     type: 'status',
     status: 'connecting',
-    message: `Conectando con el directo de @${room.username}...`,
+    message: `${room.wasLive ? 'Reconectando' : 'Conectando'} con el directo de @${room.username}...`,
     timestamp: Date.now(),
   });
 
@@ -192,13 +276,16 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
     const signServerUrl = process.env.TIKTOK_SIGN_SERVER_URL || 'http://localhost:8080';
     configureSignServerBasePath(signServerUrl);
 
-    setStatus(room, {
-      type: 'status',
-      status: 'connecting',
-      message: 'Preparando servidor de firmas (Render Free puede tardar ~30s)...',
-      timestamp: Date.now(),
-    });
+    if (!room.wasLive) {
+      setStatus(room, {
+        type: 'status',
+        status: 'connecting',
+        message: 'Preparando servidor de firmas (Render Free puede tardar ~30s)...',
+        timestamp: Date.now(),
+      });
+    }
     await ensureSignServerReady(signServerUrl);
+    if (stale()) return;
 
     if (apiKey) {
       SignConfig.apiKey = apiKey;
@@ -231,8 +318,21 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
 
     connectPromise
       .then((state) => {
+        if (stale()) {
+          // Se fueron mientras entraba: sin esto quedaría abierta para siempre
+          connection.disconnect().catch(() => {});
+          return;
+        }
         room.starting = false;
-        if (rooms.get(room.username) !== room) return;
+        room.wasLive = true;
+        room.offlineReplies = 0;
+        room.lastData = Date.now();
+        const since = Date.now();
+        room.silenceTimer = setInterval(() => {
+          // Aguantó un minuto: el próximo corte vuelve a la espera corta. Antes no, o reintentaría cada 2 s sin parar
+          if (Date.now() - since >= 60_000) room.failures = 0;
+          if (Date.now() - room.lastData > SILENCE_MS) scheduleRetry(room, 'TikTok dejó de enviar datos.');
+        }, 30_000);
         setStatus(room, {
           type: 'status',
           status: 'connected',
@@ -242,29 +342,13 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
         });
       })
       .catch((err) => {
-        room.starting = false;
-        if (rooms.get(room.username) !== room) return;
-        const errMsg = err?.message || 'No se pudo conectar a la transmisión';
-        let friendlyMsg = `Error al conectar: ${errMsg}`;
-
-        if (errMsg.includes("isn't online") || errMsg.includes('offline') || errMsg.includes('Failed to retrieve Room ID') || errMsg.includes('LIVE has ended')) {
-          friendlyMsg = `@${room.username} no está transmitiendo en vivo actualmente. Inicia tu directo en TikTok y vuelve a intentar, o ingresa el Room ID numérico del live.`;
-        } else if (errMsg.includes('Business plan') || errMsg.includes('PremiumFeature') || errMsg.includes('Failed to sign')) {
-          friendlyMsg = `No se pudo verificar la firma de la transmisión. Verifica que el directo esté público y vuelve a intentar.`;
-        } else if (errMsg.includes('Rate Limited') || errMsg.includes('Too many connections')) {
-          friendlyMsg = `Límite de solicitudes temporales alcanzado. Espera unos momentos antes de volver a conectar.`;
-        } else if (errMsg.includes('502') || errMsg.includes('Bad Gateway')) {
-          friendlyMsg =
-            'El servidor de firmas está despertando o no está disponible (502). Espera ~1 minuto, abre https://readtik-signer.onrender.com/health y vuelve a conectar.';
-        }
-
-        setStatus(room, {
-          type: 'status',
-          status: 'error',
-          message: friendlyMsg,
-          timestamp: Date.now(),
-        });
+        if (stale()) return;
+        onConnectFailed(room, err?.message || 'No se pudo conectar a la transmisión');
       });
+
+    connection.on('websocketData', () => {
+      room.lastData = Date.now();
+    });
 
     connection.on('chat', (data: any) => {
       const commentText = (data.comment || data.content || data.text || '').trim();
@@ -381,47 +465,27 @@ async function startRoom(room: Room, apiKey: string, sessionId: string) {
     });
 
     connection.on('streamEnd', () => {
-      setStatus(room, {
-        type: 'status',
-        status: 'ended',
-        message: `El directo de @${room.username} ha finalizado.`,
-        timestamp: Date.now(),
-      });
+      giveUp(room, 'ended', `El directo de @${room.username} ha finalizado.`);
     });
 
     connection.on('disconnected', () => {
-      setStatus(room, {
-        type: 'status',
-        status: 'disconnected',
-        message: 'Desconectado de TikTok Live.',
-        timestamp: Date.now(),
-      });
+      if (!stale()) scheduleRetry(room, 'Se cortó la conexión con TikTok.');
     });
 
+    // Un mensaje ilegible no es un corte. Si la conexión cae de verdad, llega también 'disconnected'.
     connection.on('error', (err) => {
-      console.error('TikTok connection error:', err);
-      setStatus(room, {
-        type: 'status',
-        status: 'error',
-        message: err?.message || 'Error en la conexión con TikTok',
-        timestamp: Date.now(),
-      });
+      console.warn(`[Live] @${room.username}: error no fatal de TikTok:`, err?.info || err?.message || err);
     });
   } catch (err: unknown) {
-    const error = err as Error;
-    room.starting = false;
-    console.error('Failed to initialize TikTok connection:', error);
-    setStatus(room, {
-      type: 'status',
-      status: 'error',
-      message: error?.message || 'Error al inicializar la conexión',
-      timestamp: Date.now(),
-    });
+    if (stale()) return;
+    console.error('Failed to initialize TikTok connection:', err);
+    onConnectFailed(room, (err as Error)?.message || 'Error al inicializar la conexión');
   }
 }
 
 export function stopLive(username?: string): { stopped: boolean; message: string } {
   if (username) {
+    username = roomKey(username);
     const stopped = stopRoom(username);
     return {
       stopped,
@@ -434,13 +498,35 @@ export function stopLive(username?: string): { stopped: boolean; message: string
   return { stopped: users.length > 0, message: 'Todas las transmisiones desconectadas' };
 }
 
+/** Render Free duerme el servidor a los 15 min sin peticiones nuevas, y un lector abierto no cuenta como petición. */
+const KEEP_AWAKE_MS = 10 * 60_000;
+
+/** Con un directo en marcha, el servidor se pide una página por su dirección pública. Sin directos, lo deja dormir. */
+function keepAwake() {
+  const url = process.env.RENDER_EXTERNAL_URL?.trim();
+  if (!url || hubGlobal.__readtikKeepAwake) return;
+  hubGlobal.__readtikKeepAwake = setInterval(() => {
+    if (Array.from(rooms.values()).some((room) => !roomStopped(room))) {
+      fetch(`${url}/login`, { cache: 'no-store' })
+        .then((res) => res.body?.cancel())
+        .catch((err) => console.warn('[Live] No se pudo mantener despierto el servidor:', err?.message));
+      return;
+    }
+    clearInterval(hubGlobal.__readtikKeepAwake);
+    hubGlobal.__readtikKeepAwake = undefined;
+  }, KEEP_AWAKE_MS);
+}
+
 export function subscribeLive(options: {
   username: string;
   arena: boolean;
   apiKey: string;
   sessionId: string;
   signal: AbortSignal;
+  /** El navegador ya estaba conectado y vuelve tras perder el servidor: el directo existe, hay que insistir. */
+  resume?: boolean;
 }): Response {
+  const username = roomKey(options.username);
   const encoder = new TextEncoder();
   let heartbeat: NodeJS.Timeout | null = null;
   let closed = false;
@@ -473,7 +559,7 @@ export function subscribeLive(options: {
           clearInterval(heartbeat);
           heartbeat = null;
         }
-        if (subscriber) leaveRoom(options.username, subscriber);
+        if (subscriber) leaveRoom(username, subscriber);
         try {
           controller.close();
         } catch {
@@ -484,22 +570,33 @@ export function subscribeLive(options: {
       subscriber = { arena: options.arena, send, close };
       heartbeat = setInterval(ping, 15000);
 
-      let room = rooms.get(options.username);
+      let room = rooms.get(username);
       if (!room) {
         room = {
-          username: options.username,
+          username,
           subscribers: new Set(),
           connection: null,
-          heartbeat: null,
           lastStatus: null,
           apiKey: options.apiKey,
           sessionId: options.sessionId,
           starting: false,
+          run: 0,
+          wasLive: Boolean(options.resume),
+          failures: 0,
+          offlineReplies: 0,
+          retryTimer: null,
+          silenceTimer: null,
+          lastData: 0,
           stop() {
+            this.run += 1;
+            this.starting = false;
+            if (this.retryTimer) clearTimeout(this.retryTimer);
+            if (this.silenceTimer) clearInterval(this.silenceTimer);
+            this.retryTimer = null;
+            this.silenceTimer = null;
             if (this.connection) {
               try {
                 this.connection.removeAllListeners();
-                (this.connection as any).wsClient?.terminate?.();
                 this.connection.disconnect().catch(() => {});
               } catch (e) {
                 console.warn('Error disconnecting TikTok client:', e);
@@ -508,21 +605,23 @@ export function subscribeLive(options: {
             }
           },
         };
-        rooms.set(options.username, room);
+        rooms.set(username, room);
         room.subscribers.add(subscriber);
         void startRoom(room, options.apiKey, options.sessionId);
       } else {
         room.subscribers.add(subscriber);
-        if (roomStopped(room)) restartRoom(room);
+        if (options.resume) room.wasLive = true;
+        if (roomStopped(room) || (room.retryTimer && !options.resume)) restartRoom(room);
         else if (room.lastStatus) send(room.lastStatus);
       }
 
+      keepAwake();
       options.signal.addEventListener('abort', close);
     },
     cancel() {
       closed = true;
       if (heartbeat) clearInterval(heartbeat);
-      if (subscriber) leaveRoom(options.username, subscriber);
+      if (subscriber) leaveRoom(username, subscriber);
     },
   });
 

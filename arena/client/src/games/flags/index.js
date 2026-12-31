@@ -1,14 +1,23 @@
 import { FLAGS } from '../../../../shared/flags.js';
-import { createBoard, createRoot, el, phrase, pick, rand } from '../lib.js';
+import { createDeck } from '../../deck.js';
+import { createBoard, createRoot, el, phrase, rand } from '../lib.js';
 import './flags.css';
 
 const REVEAL_EVERY = 10; // segundos entre letras reveladas solas
+
+/** ¿El texto nombra a este país? "Guinea Ecuatorial" no vale por "Guinea": gana el nombre más largo. */
+function names(text, country) {
+  const said = phrase(text);
+  const hits = FLAGS.flatMap((one) => one.answers.map((answer) => ({ one, key: phrase(answer) }))).filter(({ key }) => said.includes(key));
+  return hits.some(({ one, key }) => one === country && !hits.some((other) => other.one !== country && other.key !== key && other.key.includes(key)));
+}
 
 export function mount({ stage, ui }) {
   const [root, $] = createRoot(stage, 'flags',
     '<h2>ADIVINA LA BANDERA</h2><div class="flag"></div><div class="letters"></div><p class="meta"></p><div class="timer"><i></i></div><p class="clock"></p><p class="hint">Escribe el país en el chat</p><ol class="ranking"></ol>');
   const board = createBoard($('ranking'));
 
+  const deck = createDeck('flags', { FLAGS }, (item) => item.code);
   let country = null;
   let revealed = new Set();
   let timer = 0;
@@ -29,8 +38,7 @@ export function mount({ stage, ui }) {
   }
 
   function next() {
-    const previous = country;
-    do country = pick(FLAGS); while (country === previous);
+    country = deck.draw().item;
     revealed = new Set();
     timer = REVEAL_EVERY;
     pause = 0;
@@ -60,8 +68,7 @@ export function mount({ stage, ui }) {
     handle(actionId, event) {
       if (pause > 0) return;
       if (actionId === 'chat') {
-        const said = phrase(event.text);
-        if (!country.answers.some((answer) => said.includes(phrase(answer)))) return;
+        if (!names(event.text, country)) return;
         const won = hiddenLetters().length * (golden ? 3 : 1);
         board.add(event, won);
         ui.flash();

@@ -1,10 +1,11 @@
 // Copia el DOM del juego (panel) a la fuente de TikTok Studio como datos, nunca como HTML:
 // al recibirlo solo se crean las etiquetas y atributos de estas listas.
 const TAGS = new Set(['div', 'span', 'p', 'b', 'i', 'em', 'u', 'small', 'h1', 'h2', 'ol', 'ul', 'li', 'img']);
-const SVG_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect']);
+const SVG_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'text']);
 const ATTRS = new Set([
   'class', 'style', 'hidden', 'src', 'data-k', 'viewBox', 'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'x2', 'y1', 'y2',
   'points', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
+  'opacity', 'text-anchor', 'font-size', 'font-family',
 ]);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 

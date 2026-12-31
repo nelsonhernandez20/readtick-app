@@ -86,6 +86,7 @@ export default function ReadTikApp() {
   const spotifyPendingRef = useRef<Map<string, { until: number; giftName: string }>>(new Map());
   const isConnectingOrConnectedRef = useRef<boolean>(false);
   const lastLikeMilestoneRef = useRef<number>(0);
+  const wasLiveRef = useRef(false); // ya entró al directo: al volver, el servidor insiste
   const lastChatTtsRef = useRef<Array<{ id: string; text: string }>>([]);
   const sseReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [voiceLock] = useState(() => new VoiceLock(() => ttsEngine.stop()));
@@ -126,14 +127,13 @@ export default function ReadTikApp() {
           ...JSON.parse(savedSpotify),
         }));
       }
-      // Asegurar que la zona de conexión inicie siempre vacía por defecto
+      // Claves antiguas que ya no se usan
       try {
         localStorage.removeItem('tf_streamer_username');
         localStorage.removeItem('readtik_username');
       } catch {
         // ignore
       }
-      setUsername('');
     } catch (e) {
       console.warn('Failed to load settings from storage', e);
     }
@@ -180,6 +180,26 @@ export default function ReadTikApp() {
       return next;
     });
   };
+
+  // Arena puede activar o quitar la lectura de comentarios
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'tf_tts_settings' || !event.newValue) return;
+      try {
+        const { readChat } = JSON.parse(event.newValue);
+        if (typeof readChat !== 'boolean') return;
+        setTtsSettings((prev) => (prev.readChat === readChat ? prev : { ...prev, readChat }));
+        ttsEngine.updateSettings({ readChat });
+        if (readChat) return;
+        lastChatTtsRef.current = [];
+        if (voiceLock.canSpeak()) ttsEngine.stop();
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [voiceLock]);
 
   // Update Sound Settings helper
   const handleUpdateSounds = (updates: Partial<SoundSettings>) => {
@@ -559,7 +579,7 @@ export default function ReadTikApp() {
   handleIncomingEventRef.current = handleIncomingEvent;
 
   const openEventSource = useCallback(
-    (clean: string) => {
+    (clean: string, resume = false) => {
       if (eventSourceRef.current) {
         const old = eventSourceRef.current;
         eventSourceRef.current = null;
@@ -573,13 +593,11 @@ export default function ReadTikApp() {
         }
       }
 
-      const es = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`);
+      const es = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}${resume ? '&resume=1' : ''}`);
       eventSourceRef.current = es;
 
+      // Abre el servidor, no el directo: "connected" lo dice el servidor cuando entra a TikTok
       es.onopen = () => {
-        if (!isConnectingOrConnectedRef.current) return;
-        setStatus('connected');
-        setStatusMessage(`Conectado con @${clean}`);
         if (sseReconnectTimerRef.current) {
           clearTimeout(sseReconnectTimerRef.current);
           sseReconnectTimerRef.current = null;
@@ -590,10 +608,7 @@ export default function ReadTikApp() {
         if (!isConnectingOrConnectedRef.current) return;
         try {
           const data = JSON.parse(event.data);
-          if (data.type === 'status' && data.status === 'connected') {
-            setStatus('connected');
-            if (data.message) setStatusMessage(data.message);
-          }
+          if (data.type === 'status') wasLiveRef.current = data.status === 'connected' || (data.status === 'connecting' && wasLiveRef.current);
           handleIncomingEventRef.current(data);
         } catch (err) {
           console.error('Error parsing SSE payload:', err);
@@ -602,14 +617,15 @@ export default function ReadTikApp() {
 
       es.onerror = () => {
         if (!isConnectingOrConnectedRef.current) return;
-        setStatus('error');
-        setStatusMessage('Conexión perdida con el servidor. Reintentando...');
+        es.close(); // si no, el navegador reintenta por su cuenta y sin avisar que ya estaba en el directo
+        setStatus('connecting');
+        setStatusMessage('Se perdió la conexión con el servidor. Reconectando...');
         if (sseReconnectTimerRef.current) return;
         sseReconnectTimerRef.current = setTimeout(() => {
           sseReconnectTimerRef.current = null;
           if (!isConnectingOrConnectedRef.current) return;
           const user = usernameRef.current.trim().replace(/^@/, '');
-          if (user) openEventSource(user);
+          if (user) openEventSource(user, wasLiveRef.current);
         }, 3500);
       };
     },
@@ -617,11 +633,16 @@ export default function ReadTikApp() {
   );
 
   // Una sola pestaña lee en voz alta (ver lib/voiceLock.ts)
+  // Mientras reconecta no suelta el turno: la voz sigue en cuanto vuelven los comentarios
+  const [reading, setReading] = useState(false);
   useEffect(() => {
-    if (status !== 'connected' || !ttsSettings.enabled) return;
+    if (status !== 'connecting') setReading(status === 'connected');
+  }, [status]);
+  useEffect(() => {
+    if (!reading || !ttsSettings.enabled) return;
     voiceLock.start();
     return () => voiceLock.stop();
-  }, [status, ttsSettings.enabled, voiceLock]);
+  }, [reading, ttsSettings.enabled, voiceLock]);
 
   // Connect to live stream via SSE
   const connectToStream = (targetUser: string) => {
@@ -635,7 +656,8 @@ export default function ReadTikApp() {
     setStatusMessage(`Conectando con @${clean}...`);
     try {
       sessionStorage.setItem('readtik_live_user', clean);
-      localStorage.setItem('readtik_live_user', clean);
+      // En minúsculas, como lo guarda Arena: si cambiara, abrir Arena conectaría también esta página
+      localStorage.setItem('readtik_live_user', clean.toLowerCase());
       localStorage.setItem('tiktokUser', clean);
     } catch {
       // ignore
@@ -652,6 +674,7 @@ export default function ReadTikApp() {
       sseReconnectTimerRef.current = null;
     }
     isConnectingOrConnectedRef.current = false;
+    wasLiveRef.current = false;
     lastChatTtsRef.current = [];
     const currentTarget = (username || '').trim().replace(/^@/, '');
     // Al reconectar no: cerraría también la conexión de Arena con el mismo usuario
@@ -690,13 +713,24 @@ export default function ReadTikApp() {
   const connectToStreamRef = useRef(connectToStream);
   connectToStreamRef.current = connectToStream;
 
+  // Al abrir, dejar puesto el último usuario sin conectar: eso lo decide el botón
+  useEffect(() => {
+    let saved = '';
+    try {
+      saved = sessionStorage.getItem('readtik_live_user') || localStorage.getItem('readtik_live_user') || '';
+    } catch {
+      // ignore
+    }
+    if (saved) setUsername(saved);
+  }, []);
+
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== 'readtik_live_user' || !event.newValue) return;
       const next = event.newValue.trim().replace(/^@/, '');
       if (!next) return;
       const current = usernameRef.current.trim().replace(/^@/, '');
-      if (isConnectingOrConnectedRef.current && current === next) return;
+      if (isConnectingOrConnectedRef.current && current.toLowerCase() === next.toLowerCase()) return;
       setUsername(next);
       connectToStreamRef.current(next);
     };

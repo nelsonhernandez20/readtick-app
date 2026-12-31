@@ -1,4 +1,5 @@
 import { WORDS } from '../../../../shared/words.js';
+import { createDeck } from '../../deck.js';
 import './words.css';
 
 const REVEAL_EVERY = 12; // segundos
@@ -11,6 +12,7 @@ export function mount({ stage, ui }) {
   stage.append(root);
   const $ = (name) => root.querySelector(`.${name}`);
 
+  const deck = createDeck('words', WORDS, (item) => item);
   const points = new Map();
   let word = '';
   let revealed = new Set();
@@ -39,15 +41,13 @@ export function mount({ stage, ui }) {
   }
 
   function next() {
-    const categories = Object.keys(WORDS);
-    const category = categories[Math.floor(Math.random() * categories.length)];
-    const options = WORDS[category].filter((w) => w !== word);
-    word = options[Math.floor(Math.random() * options.length)];
+    const { group, item } = deck.draw();
+    word = item;
     revealed = new Set();
     timer = REVEAL_EVERY;
     pause = 0;
     golden = false;
-    $('category').textContent = category;
+    $('category').textContent = group;
     draw();
   }
 

@@ -30,6 +30,7 @@ Sí: **un solo repositorio en GitHub** puede levantar **dos Web Services** en Re
    | `ADMIN_EMAILS` | Solo cobros, ej. `a@mail.com,b@mail.com` |
    | `SUPABASE_SERVICE_ROLE_KEY` | Opcional, solo servidor |
    | `TIKTOK_SIGN_SERVER_URL` | URL del signer en Render, ej. `https://readtik-signer.onrender.com` |
+   | `GEMINI_API_KEY` | Solo servidor. Clave de Google AI Studio para Puerta IA |
 
 5. Tras desplegar **readtik-signer**, copia su URL pública → pégala en `TIKTOK_SIGN_SERVER_URL` de **readtik-web** → **Manual Deploy** (redeploy).
 

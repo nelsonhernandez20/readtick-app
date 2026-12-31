@@ -38,6 +38,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/login') ||
     pathname.startsWith('/pagos') ||
     pathname.startsWith('/overlay') ||
+    pathname.startsWith('/api/puerta') ||
     pathname.startsWith('/descargar') ||
     pathname.startsWith('/downloads') ||
     pathname.startsWith('/api/tiktok') ||
