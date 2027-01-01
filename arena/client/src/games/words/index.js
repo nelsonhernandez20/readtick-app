@@ -3,6 +3,8 @@ import { createDeck } from '../../deck.js';
 import './words.css';
 
 const REVEAL_EVERY = 12; // segundos
+const GOLD_COINS = 30; // los regalos medianos más baratos destapan dos letras
+const SHOW_FIRST = 2; // segundos que se ve una palabra antes de darla por comprada
 const clean = (text) => text.toUpperCase().replace(/[ÁÀÄ]/g, 'A').replace(/[ÉÈË]/g, 'E').replace(/[ÍÌÏ]/g, 'I').replace(/[ÓÒÖ]/g, 'O').replace(/[ÚÙÜ]/g, 'U');
 
 export function mount({ stage, ui }) {
@@ -19,6 +21,10 @@ export function mount({ stage, ui }) {
   let timer = 0;
   let pause = 0;
   let golden = false;
+  // Regalos que llegan entre palabra y palabra: cuentan para la siguiente, no se pierden
+  let buyers = [];
+  let goldNext = 0;
+  let buyIn = 0;
 
   function draw(all = false) {
     $('letters').replaceChildren(...[...word].map((letter, i) => {
@@ -46,7 +52,9 @@ export function mount({ stage, ui }) {
     revealed = new Set();
     timer = REVEAL_EVERY;
     pause = 0;
-    golden = false;
+    golden = goldNext > 0;
+    if (golden) goldNext--;
+    buyIn = SHOW_FIRST;
     $('category').textContent = group;
     draw();
   }
@@ -55,6 +63,21 @@ export function mount({ stage, ui }) {
     pause = 4;
     draw(true);
     ui.banner(message, iconName, 3800);
+  }
+
+  function score(event, won) {
+    const player = points.get(event.uniqueId) || { nickname: event.nickname, points: 0 };
+    player.points += won;
+    points.set(event.uniqueId, player);
+    ranking();
+    ui.flash();
+  }
+
+  /** Vale la palabra entera, aunque ya tenga letras destapadas. */
+  function buy(event) {
+    const won = word.length * (golden ? 3 : 1);
+    score(event, won);
+    finish(`${event.nickname} compró ${word} (+${won})`, 'gift');
   }
 
   function reveal(count) {
@@ -70,23 +93,27 @@ export function mount({ stage, ui }) {
 
   return {
     handle(actionId, event) {
+      if (actionId === 'gift_large') {
+        if (pause > 0 || buyers.length) buyers.push(event);
+        else buy(event);
+        return;
+      }
+      if (actionId === 'gift_medium' && (event.chosen || event.diamonds >= GOLD_COINS)) {
+        if (pause > 0 || golden) goldNext++;
+        else {
+          golden = true;
+          draw();
+        }
+        ui.banner(`${event.nickname} activa la ronda de oro`, 'sparkles');
+        return;
+      }
       if (pause > 0) return;
       if (actionId === 'chat') {
         // La Ñ se respeta; solo se ignoran las tildes
         if (!clean(event.text).split(/[^A-ZÑ]+/).includes(word)) return;
         const won = (word.length - revealed.size) * (golden ? 3 : 1);
-        const player = points.get(event.uniqueId) || { nickname: event.nickname, points: 0 };
-        player.points += won;
-        points.set(event.uniqueId, player);
-        ranking();
-        ui.flash();
+        score(event, won);
         finish(`${event.nickname} acertó ${word} (+${won})`, 'trophy');
-        return;
-      }
-      if (actionId === 'gift_large') {
-        golden = true;
-        draw();
-        ui.banner(`${event.nickname} activa la ronda de oro`, 'sparkles');
         return;
       }
       ui.feed(`${event.nickname} destapa letras`, 'search');
@@ -94,6 +121,8 @@ export function mount({ stage, ui }) {
     },
     restart() {
       points.clear();
+      buyers = [];
+      goldNext = 0;
       ranking();
       next();
     },
@@ -104,6 +133,10 @@ export function mount({ stage, ui }) {
     update(dt) {
       if (pause > 0) {
         if ((pause -= dt) <= 0) next();
+        return;
+      }
+      if (buyers.length && (buyIn -= dt) <= 0) {
+        buy(buyers.shift());
         return;
       }
       timer -= dt;

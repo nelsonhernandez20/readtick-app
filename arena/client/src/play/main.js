@@ -22,6 +22,7 @@ const LOADERS = {
   'broken-fly': () => import('../games/broken-fly/index.js'),
   puerta: () => import('../games/puerta/index.js'),
   bloques: () => import('../games/bloques/index.js'),
+  paises: () => import('../games/paises/index.js'),
 };
 
 const frame = document.getElementById('frame');
@@ -217,9 +218,9 @@ function drawGuide() {
     }
     return;
   }
-  if (config.game === 'bloques') {
-    ui.guide([]); // enseña sus diez poderes en su propio marcador
-    if (current?.id === 'bloques' && !isViewer) current.instance.setGifts(config, disabled);
+  if (config.game === 'bloques' || config.game === 'paises') {
+    ui.guide([]); // enseñan los regalos en su propio marcador
+    if (current?.id === config.game && !isViewer) current.instance.setGifts(config, disabled);
     return;
   }
   ui.guide(Object.entries(gameById(config.game).actions)
@@ -320,7 +321,8 @@ socket.on('game', (event) => {
     const trigger = TRIGGERS[action] || TRIGGERS[`gift_${event.tier}`];
     const chosen = giftById(event.giftId);
     ui.currentGift(event.giftPicture || chosen?.image || trigger?.image, trigger?.emoji);
-    if (action) dispatch(action, event);
+    // `chosen`: es justo el regalo que se enseña para esa acción, valga lo que valga
+    if (action) dispatch(action, { ...event, chosen: Boolean(event.giftId) && giftsFor(config, game)[action] === event.giftId });
     ui.currentGift('', '');
   } else if (event.type === 'like') {
     ui.addLikes(event.count);

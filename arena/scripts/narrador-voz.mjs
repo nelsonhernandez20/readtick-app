@@ -1,4 +1,4 @@
-// Graba las frases fijas del narrador de Carrera de bloques en client/public/narrador/.
+// Graba las frases fijas del narrador (Carrera de bloques y Batalla de países) en client/public/narrador/.
 // Solo hace falta al cambiar frases:  node --env-file=../.env.local scripts/narrador-voz.mjs   (necesita ffmpeg)
 // Google da pocas voces gratis al día: se piden varias frases por audio y se cortan por los silencios.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -6,31 +6,34 @@ import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { clipFile } from '../client/src/games/bloques/clips.js';
-import { RECORDED } from '../client/src/games/bloques/phrases.js';
+import { RECORDED as RACE } from '../client/src/games/bloques/phrases.js';
+import { RECORDED as BATTLE } from '../client/src/games/paises/phrases.js';
 
 const OUT = new URL('../client/public/narrador/', import.meta.url).pathname;
 const MODELS = ['gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
-const PER_AUDIO = 12;
+const RECORDED = [...RACE, ...BATTLE];
+const PER_AUDIO = Number(process.env.PER_AUDIO) || 12; // con menos frases por audio los cortes fallan menos
 const PAUSE = .9; // segundos de silencio que separan dos frases
 const raw = process.env.RAW_DIR || mkdtempSync(join(tmpdir(), 'narrador-'));
 mkdirSync(OUT, { recursive: true });
 mkdirSync(raw, { recursive: true });
 
 async function record(lines) {
-  const prompt = `Eres un narrador de carreras alegre, con español latino neutro. Lee estas ${lines.length} frases tal cual, sin números ni palabras añadidas, y deja tres segundos de silencio total entre una frase y la siguiente:\n\n${lines.join('\n\n[silencio de 3 segundos]\n\n')}`;
+  const prompt = `Eres un narrador deportivo alegre, con español latino neutro. Lee estas ${lines.length} frases tal cual, sin números ni palabras añadidas, y deja tres segundos de silencio total entre una frase y la siguiente:\n\n${lines.join('\n\n[silencio de 3 segundos]\n\n')}`;
   for (const model of MODELS) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
+      signal: AbortSignal.timeout(150000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Fenrir' } } } },
       }),
-    });
-    const data = await res.json().catch(() => null);
+    }).catch((error) => error);
+    const data = await res.json?.().catch(() => null);
     const audio = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (audio) return Buffer.from(audio, 'base64');
-    console.error(model, res.status, data?.error?.message?.slice(0, 160) || 'sin audio');
+    console.error(model, res.status || res.name, data?.error?.message?.slice(0, 160) || 'sin audio');
   }
   return null;
 }
@@ -63,8 +66,10 @@ await Promise.all(groups.map(async (lines) => {
   }
   const cuts = pieces(file);
   // Algunos modelos leen también la instrucción: es un primer tramo mucho más largo que cualquier frase
-  if (cuts.length === lines.length + 1 && cuts[0][1] - cuts[0][0] > 8) cuts.shift();
-  if (cuts.length !== lines.length) {
+  while (cuts.length > lines.length && cuts[0][1] - cuts[0][0] > 8) cuts.shift();
+  // Un tramo demasiado largo o corto para su frase delata que las demás están corridas
+  const odd = cuts.some(([from, to], i) => { const expected = (lines[i]?.length || 0) / 15 + .4; return to - from < expected * .4 || to - from > expected * 2.6; });
+  if (cuts.length !== lines.length || odd) {
     console.error(`${cuts.length} tramos para ${lines.length} frases en ${file}: no se guarda`);
     return;
   }

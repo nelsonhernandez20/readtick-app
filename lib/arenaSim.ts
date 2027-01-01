@@ -30,6 +30,7 @@ const GUESSES: Record<string, string[]> = {
     'Te traje flores, ¿puedo entrar?',
     'Solo quiero saludar y me voy',
   ],
+  paises: [...Array.from({ length: 22 }, (_, i) => String(i + 1)), 'México', 'Colombia', 'Ecuador', 'vamos Argentina', 'Perú', 'España', 'vamos', 'hola!'],
   bloques: ['rojo', 'azul', 'vamos', 'corre', 'yo', 'listo', 'a', 'voy ganando', 'empujen', 'jajaja'],
 };
 // Carrera de bloques tiene un poder por cantidad de monedas: el simulador los enseña todos
