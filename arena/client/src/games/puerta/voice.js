@@ -44,7 +44,13 @@ function session(limit, run) {
   });
 }
 
-function playBrowser(text, role, onStart, onProgress) {
+let works = true; // la última frase llegó a sonar
+/** ¿Este navegador puede hablar en español? Studio se lo dice al panel, que entonces calla. */
+export function canSpeak() {
+  return works && typeof speechSynthesis !== 'undefined' && Boolean(castVoices(speechSynthesis.getVoices()).character);
+}
+
+function playBrowser(text, role, onStart, onProgress, quiet) {
   const guess = 700 + text.length * 68; // ms que suele tardar en decirlo
   let started = false;
   return session(guess * 1.8 + 2500, (finish, every) => {
@@ -72,10 +78,12 @@ function playBrowser(text, role, onStart, onProgress) {
       line.voice = castVoices(speechSynthesis.getVoices())[role];
       line.pitch = role === 'character' ? .7 : 1.2;
       line.rate = 1.02;
-      line.onstart = begin;
+      // Callada, pero dicha: así los globos llevan el mismo ritmo que la voz de Studio
+      line.volume = quiet ? 0 : 1;
+      line.onstart = () => { works = true; begin(); };
       line.onboundary = (event) => { heard = event.charIndex + (event.charLength || 0); };
       // Si acaba sin haber empezado (sin voces o sin permiso), el globo se lee en silencio a su ritmo
-      const mute = () => { silent = true; begin(); };
+      const mute = () => { works = false; silent = true; begin(); };
       line.onend = () => (started ? finish() : mute());
       line.onerror = mute;
       speechSynthesis.speak(line);
@@ -91,8 +99,8 @@ function playBrowser(text, role, onStart, onProgress) {
   });
 }
 
-/** Dice `text`. `onStart` se llama justo cuando empieza a sonar y `onProgress(0..1)` mientras avanza. */
-export async function speak(text, role, onStart = () => {}, onProgress = () => {}) {
+/** Dice `text`. `onStart` se llama justo cuando empieza a sonar y `onProgress(0..1)` mientras avanza. `quiet`: sin sonido. */
+export async function speak(text, role, onStart = () => {}, onProgress = () => {}, quiet = false) {
   stopVoice();
-  await playBrowser(text, role, onStart, onProgress);
+  await playBrowser(text, role, onStart, onProgress, quiet);
 }

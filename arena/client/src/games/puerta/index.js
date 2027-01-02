@@ -1,5 +1,5 @@
 import { isArenaViewer } from '../../apiRoot.js';
-import { speak, stopVoice } from './voice.js';
+import { canSpeak, speak, stopVoice } from './voice.js';
 import '@fontsource/bungee/400.css';
 import '@fontsource/lilita-one/400.css';
 import '@fontsource/comic-neue/700.css';
@@ -100,6 +100,7 @@ export function mount({ stage }) {
   let character = 'guardia';
   let queue = [];
   let busy = false;
+  let studioVoice = false; // Studio está abierto y habla: aquí se calla
   let seenPhase = '';
   let turn = 0; // al reiniciar cambia, y lo que quedó a medias se descarta
   let inside = 0;
@@ -222,14 +223,15 @@ export function mount({ stage }) {
     setVisitor(item);
     setReply('');
     const pending = askStreamer(item); // se puede contestar mientras aún se lee el comentario
-    await speak(lineOf(item), 'comment', () => mine === turn && setPhase('look'));
+    await speak(lineOf(item), 'comment', () => mine === turn && setPhase('look'), undefined, studioVoice);
     if (mine !== turn) return;
     setPhase('think');
-    const answer = await pending;
+    // La pausa deja que Studio, que va un poco por detrás, acabe la frase
+    const [answer] = await Promise.all([pending, wait(700)]);
     if (mine !== turn) return;
     if (answer.reply) {
       setReply(answer.reply);
-      await speak(answer.reply, 'character', () => mine === turn && setPhase('talk'), (progress) => mine === turn && showReply(progress));
+      await speak(answer.reply, 'character', () => mine === turn && setPhase('talk'), (progress) => mine === turn && showReply(progress), studioVoice);
       if (mine !== turn) return;
       showReply(1);
       await wait(700);
@@ -311,6 +313,8 @@ export function mount({ stage }) {
       $('prices').append(label);
     },
     update() {},
+    canSpeak,
+    studioSpeaks(on) { studioVoice = on; },
     // Studio copia lo que se ve, pero la voz suena aquí: arranca con su globo
     updateBroadcast() {
       if (!viewer) return;

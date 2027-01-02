@@ -38,7 +38,7 @@ function arenaUserOf(value) {
 function arenaSyncOf(user) {
   let row = arenaSyncs.get(user);
   if (!row) {
-    row = { game: '', state: null, at: 0, ver: 0, host: 0, seen: 0 };
+    row = { game: '', state: null, at: 0, ver: 0, host: 0, seen: 0, voiced: 0 };
     arenaSyncs.set(user, row);
   }
   return row;
@@ -56,7 +56,11 @@ app.get(['/arena/sync', '/arena/sync/:user'], (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const user = arenaUserOf(req.params.user);
   const arenaSync = user ? arenaSyncs.get(user) : null;
-  if (arenaSync) arenaSync.seen = Date.now();
+  if (arenaSync) {
+    arenaSync.seen = Date.now();
+    if (req.query.voice === '1') arenaSync.voiced = Date.now();
+    else if (req.query.voice === '0') arenaSync.voiced = 0;
+  }
   if (!arenaSync?.state || Date.now() - arenaSync.at > 15_000) {
     return res.json({ ok: false });
   }
@@ -87,15 +91,17 @@ app.post(['/arena/sync', '/arena/sync/:user'], (req, res) => {
   }
   const arenaSync = arenaSyncOf(user);
   const watched = Date.now() - arenaSync.seen < 10_000;
+  // Studio ya dice las frases en voz alta: el panel calla para que no se oigan dos veces
+  const voiced = Date.now() - arenaSync.voiced < 5000;
   const incoming = Number(ver) || 0;
   const hostId = Number(host) || 0;
   // Con dos paneles del mismo usuario manda el último; si se cierra, a los 3 s vuelve a mandar el otro.
   const fresh = arenaSync.state && Date.now() - arenaSync.at < 3000;
   if (fresh && (hostId < arenaSync.host || (hostId === arenaSync.host && incoming > 0 && incoming < arenaSync.ver))) {
-    return res.json({ ok: true, skipped: true, ver: arenaSync.ver, watched });
+    return res.json({ ok: true, skipped: true, ver: arenaSync.ver, watched, voiced });
   }
-  arenaSyncs.set(user, { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId, seen: arenaSync.seen });
-  return res.json({ ok: true, ver: incoming || arenaSync.ver + 1, watched });
+  arenaSyncs.set(user, { game: String(game), state, at: Date.now(), ver: incoming || arenaSync.ver + 1, host: hostId, seen: arenaSync.seen, voiced: arenaSync.voiced });
+  return res.json({ ok: true, ver: incoming || arenaSync.ver + 1, watched, voiced });
 });
 
 // Healthcheck

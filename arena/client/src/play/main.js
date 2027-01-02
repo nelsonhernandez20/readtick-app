@@ -294,7 +294,7 @@ if (isViewer) {
     const endpoint = arenaSyncEndpoint();
     if (endpoint) {
       try {
-        const row = await (await fetch(`${endpoint}${endpoint.includes('?') ? '&' : '?'}ver=${lastSyncAppliedVer}&dom=${viewerDom}`, {
+        const row = await (await fetch(`${endpoint}${endpoint.includes('?') ? '&' : '?'}ver=${lastSyncAppliedVer}&dom=${viewerDom}${current?.instance.canSpeak ? `&voice=${current.instance.canSpeak() ? 1 : 0}` : ''}`, {
           cache: 'no-store', signal: AbortSignal.timeout(8000),
         })).json();
         if (row?.ok && row.state) await applyViewerSync(row.game, row.state, { at: row.at, ver: row.ver });
@@ -405,7 +405,10 @@ function loop(now) {
               body: JSON.stringify({ game: current.id, state: exportView(now), ver: hostSyncVer, host: hostId }),
             })
               .then((r) => r.json())
-              .then((reply) => { watched = reply.watched !== false; })
+              .then((reply) => {
+                watched = reply.watched !== false;
+                current?.instance.studioSpeaks?.(reply.voiced === true);
+              })
               .catch(() => {});
           }
         }
