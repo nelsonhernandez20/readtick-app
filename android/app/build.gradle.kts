@@ -27,8 +27,8 @@ android {
         applicationId = "com.readtik.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
 
         buildConfigField("String", "API_BASE_URL", "\"${prop("READTIK_API_URL", "https://readtik-web.onrender.com")}\"")
         buildConfigField("String", "SIGNER_URL", "\"${prop("SIGNER_URL", "https://readtik-signer.onrender.com")}\"")

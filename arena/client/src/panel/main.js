@@ -178,6 +178,25 @@ function renderControls() {
   for (const box of document.querySelectorAll('[data-widget]')) box.checked = config.widgets[box.dataset.widget];
 }
 
+// ---- La Puerta: el streamer contesta a quien pide pasar ----
+const desk = new BroadcastChannel('readtik-puerta');
+function drawDoor({ nickname, comment, waiting, queued }) {
+  $('door-turn').replaceChildren(...(waiting
+    ? [element('b', { textContent: `@${nickname}: ` }), comment, element('small', { textContent: queued ? ` · ${queued} en fila` : '' })]
+    : ['Cuando alguien comente, contéstale aquí.']));
+  $('door-yes').disabled = $('door-no').disabled = !waiting;
+}
+function answerDoor(ok) {
+  desk.postMessage({ type: 'answer', text: $('door-text').value, ok });
+  $('door-text').value = '';
+  $('door-text').focus();
+}
+desk.onmessage = ({ data }) => { if (data?.type === 'turn') drawDoor(data); };
+$('door-yes').onclick = () => answerDoor(true);
+$('door-no').onclick = () => answerDoor(false);
+drawDoor({ waiting: false });
+desk.postMessage({ type: 'hello' });
+
 function openPicker(action) {
   picking = action;
   $('picker-title').textContent = `Regalo para ${TRIGGERS[action].label.toLowerCase()}`;
@@ -218,6 +237,7 @@ socket.on('config', (next) => {
   if (next.game !== config?.game) remember(next.game);
   config = next;
   setArenaDoorMode(next.game === 'puerta');
+  $('door').hidden = next.game !== 'puerta';
   renderControls();
   renderSim();
   renderGames();
@@ -267,6 +287,16 @@ socket.on('status', ({ status, message }) => {
   } else {
     showUser();
   }
+});
+socket.on('quota', ({ allowed, pro, remaining, reason }) => {
+  const note = $('quota');
+  const minutes = Math.ceil(remaining / 60);
+  note.classList.toggle('warn', !pro && (!allowed || minutes <= 5));
+  const link = element('a', { href: reason === 'login' ? '/login' : '/pagos', textContent: reason === 'login' ? 'Iniciar sesión' : 'Pasar a PRO' });
+  if (pro) note.replaceChildren('PRO: Arena sin límite de tiempo.');
+  else if (reason === 'login') note.replaceChildren('Inicia sesión para conectar Arena. ', link);
+  else if (!allowed) note.replaceChildren('Se acabó tu hora gratis de hoy. Vuelve mañana o juega sin límite. ', link);
+  else note.replaceChildren(`Te quedan ${minutes} min gratis de Arena hoy. `, link);
 });
 socket.on('viewers', (count) => {
   session.viewers = count;

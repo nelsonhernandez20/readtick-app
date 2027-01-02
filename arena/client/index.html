@@ -33,6 +33,7 @@
         <button type="button" id="copy-url" class="primary"><i data-icon="copy"></i> Copiar</button>
       </div>
     </div>
+    <p class="hint" id="quota" role="status">Gratis tienes <strong>1 hora al día</strong> de Arena con el directo conectado; el simulador no gasta tiempo. Con <a href="/pagos">PRO</a>, sin límite.</p>
     <p class="hint">Si olvidaste conectar el directo en el lector, hazlo aquí. Pega la URL en TikTok Studio o OBS como fuente de navegador.</p>
     <p class="hint warn"><strong>Juega</strong> en la vista previa de la derecha (WASD / flechas) y deja esa ventana a la vista. En TikTok Studio usa el enlace de arriba: termina en tu usuario y solo copia tu partida. Copia todos los juegos menos <strong>Broken Fly</strong> (ese necesita <strong>Captura de ventana</strong>).</p>
     <p class="hint">Los comentarios se leen en voz alta aquí con la misma configuración que en <strong>Inicio</strong> (botón «Efectos y comentarios»). Para no escucharlos, quita <strong>Leer comentarios</strong> en <strong>Controles</strong>. Si no oyes nada, pulsa <strong>Conectar</strong> de nuevo o revisa que no esté en «Solo sonido» u «Efectos off».</p>
@@ -126,6 +127,14 @@
 
     <aside id="stage">
       <div class="now"><span id="now-icon"></span><b id="now-name"></b></div>
+      <div id="door" hidden>
+        <p id="door-turn" role="status"></p>
+        <div class="door-row">
+          <input id="door-text" maxlength="180" placeholder="Escribe tu respuesta" aria-label="Respuesta del personaje" autocomplete="off" />
+          <button type="button" id="door-yes" class="primary">Aceptar</button>
+          <button type="button" id="door-no">Rechazar</button>
+        </div>
+      </div>
       <iframe id="preview" src="/arena/play.html" title="Juego" allow="pointer-lock"></iframe>
       <p id="controls"></p>
       <a href="/arena/play.html" target="readtik-arena-play">Abrir en ventana aparte <i data-icon="external-link"></i></a>

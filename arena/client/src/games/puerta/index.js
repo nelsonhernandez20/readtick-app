@@ -1,5 +1,5 @@
-import { arenaApiRoot, arenaUser, isArenaViewer } from '../../apiRoot.js';
-import { prepareVoice, speak, stopVoice } from './voice.js';
+import { isArenaViewer } from '../../apiRoot.js';
+import { speak, stopVoice } from './voice.js';
 import '@fontsource/bungee/400.css';
 import '@fontsource/lilita-one/400.css';
 import '@fontsource/comic-neue/700.css';
@@ -7,7 +7,7 @@ import './puerta.css';
 
 const COPY = {
   guardia: {
-    title: 'GUARDIA IA',
+    title: 'EL GUARDIA',
     ribbon: '¡NO PASARÁS!',
     prompt: 'Comenta para entrar',
     who: 'TANQUE',
@@ -100,7 +100,6 @@ export function mount({ stage }) {
   let character = 'guardia';
   let queue = [];
   let busy = false;
-  const heard = {}; // solo en Studio: voces ya pedidas por fase
   let seenPhase = '';
   let turn = 0; // al reiniciar cambia, y lo que quedó a medias se descarta
   let inside = 0;
@@ -108,8 +107,10 @@ export function mount({ stage }) {
   let cards = 0;
   const givers = new Map();
 
+  let phaseNow = 'idle';
   /** idle · look · think · talk · yes · no: decide la pose, los globos y el sello (ver puerta.css). */
   function setPhase(phase) {
+    phaseNow = phase;
     root.className = `quiz puerta ${character} is-${phase}`;
   }
 
@@ -137,7 +138,6 @@ export function mount({ stage }) {
   }
 
   // El texto completo está siempre en el DOM (lo que falta, invisible): el globo no cambia de tamaño
-  // y la copia de Studio puede pedir su audio antes de que se vea
   function setReply(text) {
     $('said').textContent = '';
     $('rest').textContent = text;
@@ -181,35 +181,32 @@ export function mount({ stage }) {
     setTimeout(() => node.remove(), 5000);
   }
 
-  async function ask(item) {
-    const res = await fetch(`${arenaApiRoot()}/api/puerta/reply`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user: arenaUser() || 'simulador',
-        character,
-        nickname: item.nickname,
-        comment: item.comment,
-        giftName: item.giftName || '',
-      }),
-    });
-    const data = await res.json().catch(() => null);
-    if (data?.ok && data.reply) return { reply: String(data.reply), decision: data.decision === 'pasa' ? 'pasa' : 'espera' };
-    // Sin decisión: un fallo de la IA no cuenta como rechazo
-    return { reply: String(data?.error || 'Ahora no puedo contestar. Sigue en la fila.'), decision: '' };
+  /** El panel escribe la respuesta: se le dice a quién le toca y cuántos esperan. */
+  const desk = viewer ? null : new BroadcastChannel('readtik-puerta');
+  let waiting = null; // { item, answer }: el turno que espera la respuesta del streamer
+  const report = () => desk?.postMessage({
+    type: 'turn',
+    nickname: waiting?.item.nickname || '',
+    comment: waiting?.item.comment || '',
+    waiting: Boolean(waiting),
+    queued: queue.length,
+  });
+  const askStreamer = (item) => new Promise((resolve) => {
+    waiting = { item, answer: resolve };
+    report();
+  });
+  if (desk) {
+    desk.onmessage = ({ data }) => {
+      if (data?.type === 'hello') report();
+      if (data?.type !== 'answer' || !waiting) return;
+      const { answer } = waiting;
+      waiting = null;
+      report();
+      answer({ reply: String(data.text || '').trim().slice(0, 180), ok: data.ok === true });
+    };
   }
 
   const lineOf = (item) => `${item.nickname} dice: ${item.comment}`;
-  /** Pide la voz del comentario una sola vez, aunque se adelante mientras habla el anterior. */
-  const commentVoice = (item) => (item.voice ??= prepareVoice(lineOf(item), 'comment', character));
-
-  async function answerFor(item, mine) {
-    const answer = await ask(item).catch(() => ({ reply: 'Se cortó la respuesta. Prueba con el siguiente comentario.', decision: '' }));
-    // El globo sigue oculto, pero Studio ya puede ir pidiendo esta misma voz
-    if (mine === turn) setReply(answer.reply);
-    return { ...answer, voice: prepareVoice(answer.reply, 'character', character) };
-  }
-
   async function runQueue() {
     if (viewer || busy) return;
     const item = queue.shift();
@@ -222,35 +219,29 @@ export function mount({ stage }) {
     }
     busy = true;
     const mine = ++turn;
-    // El globo sale cuando la voz ya está lista. La respuesta se prepara entre tanto.
     setVisitor(item);
     setReply('');
-    const pending = answerFor(item, mine);
-    const voice = await commentVoice(item);
-    if (mine !== turn) return;
-    await speak(voice, lineOf(item), 'comment', () => mine === turn && setPhase('look'));
+    const pending = askStreamer(item); // se puede contestar mientras aún se lee el comentario
+    await speak(lineOf(item), 'comment', () => mine === turn && setPhase('look'));
     if (mine !== turn) return;
     setPhase('think');
-    const [answer] = await Promise.all([pending, wait(700)]);
+    const answer = await pending;
     if (mine !== turn) return;
-    const replyVoice = await answer.voice;
-    if (mine !== turn) return;
-    if (queue[0]) void commentVoice(queue[0]);
-    await speak(replyVoice, answer.reply, 'character', () => mine === turn && setPhase('talk'), (progress) => mine === turn && showReply(progress));
-    if (mine !== turn) return;
-    showReply(1);
-    await wait(700);
-    if (mine !== turn) return;
-    if (answer.decision) {
-      const ok = answer.decision === 'pasa';
-      if (ok) inside++;
-      else rejected++;
-      root.querySelector('.stamp b').textContent = ok ? 'APROBADO' : 'RECHAZADO';
-      setPhase(ok ? 'yes' : 'no');
-      drawCounts();
-      await wait(2300);
+    if (answer.reply) {
+      setReply(answer.reply);
+      await speak(answer.reply, 'character', () => mine === turn && setPhase('talk'), (progress) => mine === turn && showReply(progress));
+      if (mine !== turn) return;
+      showReply(1);
+      await wait(700);
       if (mine !== turn) return;
     }
+    if (answer.ok) inside++;
+    else rejected++;
+    root.querySelector('.stamp b').textContent = answer.ok ? 'APROBADO' : 'RECHAZADO';
+    setPhase(answer.ok ? 'yes' : 'no');
+    drawCounts();
+    await wait(2300);
+    if (mine !== turn) return;
     setPhase('idle');
     await wait(350);
     if (mine !== turn) return;
@@ -264,14 +255,16 @@ export function mount({ stage }) {
     // Con la fila llena sale el comentario más antiguo; los regalos se quedan
     while (queue.length > 8) queue.splice(Math.max(0, queue.findIndex((one) => !one.giftName)), 1);
     drawCounts();
+    report();
     void runQueue();
   }
 
   function setCharacter(next) {
-    if (viewer || busy || next === character) return;
+    // Mientras se espera la respuesta también se puede cambiar de personaje
+    if (viewer || (busy && !waiting) || next === character) return;
     character = next;
     paintCharacter();
-    setPhase('idle');
+    setPhase(phaseNow);
   }
 
   $('mode-g').onclick = () => setCharacter('guardia');
@@ -280,6 +273,7 @@ export function mount({ stage }) {
   paintCharacter();
   setPhase('idle');
   drawCounts();
+  report();
 
   return {
     handle(actionId, event) {
@@ -317,25 +311,16 @@ export function mount({ stage }) {
       $('prices').append(label);
     },
     update() {},
-    // Studio copia lo que se ve, pero la voz suena aquí: se prepara al llegar el texto y arranca con su globo
+    // Studio copia lo que se ve, pero la voz suena aquí: arranca con su globo
     updateBroadcast() {
       if (!viewer) return;
-      const who = root.classList.contains('payaso') ? 'payaso' : 'guardia';
-      const comment = $('comment-text').textContent;
-      const lines = {
-        look: comment && ['comment', `${root.querySelector('.comment .who').textContent.slice(1)} dice: ${comment}`],
-        talk: $('answer').textContent && ['character', $('answer').textContent],
-      };
-      for (const [phase, line] of Object.entries(lines)) {
-        if (!line) heard[phase] = null;
-        else if (heard[phase]?.text !== line[1]) heard[phase] = { text: line[1], voice: prepareVoice(line[1], line[0], who) };
-      }
       const phase = root.className.match(/is-(\w+)/)?.[1] || '';
       if (phase === seenPhase) return;
       seenPhase = phase;
       if (phase === 'idle') return stopVoice();
-      const now = heard[phase];
-      if (now) void now.voice.then((voice) => seenPhase === phase && speak(voice, now.text, lines[phase][0]));
+      const comment = $('comment-text').textContent;
+      if (phase === 'look' && comment) void speak(`${root.querySelector('.comment .who').textContent.slice(1)} dice: ${comment}`, 'comment');
+      if (phase === 'talk') void speak($('answer').textContent, 'character');
     },
     resize() {},
     key(code) {
@@ -345,6 +330,7 @@ export function mount({ stage }) {
     restart() {
       turn++;
       queue = [];
+      waiting = null;
       busy = false;
       inside = 0;
       rejected = 0;
@@ -355,10 +341,15 @@ export function mount({ stage }) {
       setVisitor(null);
       setReply('');
       drawCounts();
+      report();
       stopVoice();
     },
     destroy() {
       turn++;
+      waiting = null;
+      queue = [];
+      report();
+      desk?.close();
       stopVoice();
       root.remove();
     },

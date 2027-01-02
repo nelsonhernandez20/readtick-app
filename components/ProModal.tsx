@@ -1,5 +1,6 @@
 'use client';
 
+import { PRO_PRICE_USD } from '@/lib/plan';
 import React, { useState, useEffect } from 'react';
 import {
   QrCode,
@@ -230,7 +231,7 @@ export default function ProModal({ isOpen, onClose, userEmail: propUserEmail }: 
               <h2 className="text-sm sm:text-base font-black text-white leading-tight flex items-center gap-2">
                 <span>Activar ReadTik PRO</span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#B9FF66]/15 text-[#B9FF66] border border-[#B9FF66]/30">
-                  $3.00 USD
+                  ${PRO_PRICE_USD} USD
                 </span>
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -258,7 +259,7 @@ export default function ProModal({ isOpen, onClose, userEmail: propUserEmail }: 
                   Membresía Mensual
                 </span>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-3xl font-black text-white">$3.00</span>
+                  <span className="text-3xl font-black text-white">${PRO_PRICE_USD}</span>
                   <span className="text-xs text-slate-400 font-medium">USD / mes (30 días)</span>
                 </div>
               </div>
@@ -268,7 +269,7 @@ export default function ProModal({ isOpen, onClose, userEmail: propUserEmail }: 
             </div>
 
             <p className="text-xs text-slate-300 mt-2.5 leading-relaxed">
-              Desbloquea <strong>efectos de voz exclusivos</strong> (Ardilla, Monstruo, Locutor de Carreras, Cámara Lenta), personalización de canciones para cada regalo, filtro de palabras prohibidas y soporte prioritario.
+              Desbloquea <strong>Arena sin límite de tiempo</strong> (gratis es 1 hora al día), efectos de voz exclusivos (Ardilla, Monstruo, Locutor de Carreras, Cámara Lenta), personalización de canciones para cada regalo, filtro de palabras prohibidas y soporte prioritario.
             </p>
 
             <div className="mt-3.5 pt-3 border-t border-[#292A36] grid grid-cols-2 gap-2 text-[11px] text-slate-300">
@@ -278,7 +279,7 @@ export default function ProModal({ isOpen, onClose, userEmail: propUserEmail }: 
               </div>
               <div className="flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5 text-[#B9FF66] shrink-0" />
-                <span>Alertas Ilimitadas</span>
+                <span>Arena sin límite de tiempo</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5 text-[#B9FF66] shrink-0" />
@@ -308,12 +309,12 @@ export default function ProModal({ isOpen, onClose, userEmail: propUserEmail }: 
                 </div>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-[#B9FF66]/15 border border-[#B9FF66]/30 text-[#B9FF66] text-xs font-bold shrink-0">
-                $3 USD a tasa BCV
+                ${PRO_PRICE_USD} USD a tasa BCV
               </span>
             </div>
 
             {/* Conversión y Tasa Oficial BCV */}
-            <BcvRateCard montoUsd={3} />
+            <BcvRateCard montoUsd={PRO_PRICE_USD} />
 
             {/* Campos para copiar */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">

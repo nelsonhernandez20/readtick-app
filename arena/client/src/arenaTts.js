@@ -269,10 +269,11 @@ export function bindArenaTts(socket) {
 
   socket.on('game', (event) => {
     settings = loadSettings();
-    if (!settings.enabled) return;
+    // En La Puerta habla el juego: dos voces a la vez se cortarían entre sí
+    if (!settings.enabled || doorMode) return;
 
     if (event.type === 'chat') {
-      if (doorMode || !settings.readChat) return;
+      if (!settings.readChat) return;
       const comment = String(event.text || event.comment || '').trim();
       if (!comment) return;
       if (settings.ignoreCommands && (comment.startsWith('!') || comment.startsWith('/'))) return;

@@ -170,3 +170,13 @@ label.bad small { color: #ff8a80; }
   #live-bar { padding: 12px 12px 0; }
   #status { margin-left: 0; }
 }
+
+/* La Puerta: respuesta del streamer */
+#door { width: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+#door-turn { margin-bottom: 8px; font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+#door-turn small { color: var(--muted); }
+.door-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.door-row input { flex: 1 1 130px; min-width: 0; }
+.door-row button { padding: 8px 10px; font-size: 13px; font-weight: 700; }
+#door-no { background: #e11d48; border-color: #e11d48; color: #fff; font-weight: 700; }
+.door-row button:disabled { opacity: .45; cursor: default; }

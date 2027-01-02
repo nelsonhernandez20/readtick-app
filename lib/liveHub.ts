@@ -1,6 +1,7 @@
 import { WebcastPushConnection } from 'tiktok-live-connector/legacy';
 import { RouteConfig, SignConfig } from 'tiktok-live-connector';
 import { TikTokLiveEvent } from '@/types/tiktok';
+import type { ArenaMeter, ArenaQuotaEvent } from '@/lib/arenaQuota';
 
 try {
   (RouteConfig as any).fetchWebcastSignatureFromProvider = async ({ url, userAgent }: any) => {
@@ -82,7 +83,7 @@ function configureSignServerBasePath(signServerUrl: string): void {
   }
 }
 
-type HubEvent = TikTokLiveEvent | {
+type HubEvent = TikTokLiveEvent | ArenaQuotaEvent | {
   type: 'member';
   id: string;
   uniqueId: string;
@@ -525,12 +526,15 @@ export function subscribeLive(options: {
   signal: AbortSignal;
   /** El navegador ya estaba conectado y vuelve tras perder el servidor: el directo existe, hay que insistir. */
   resume?: boolean;
+  /** Tiempo diario de Arena: corta esta conexión cuando se acaba. */
+  meter?: ArenaMeter;
 }): Response {
   const username = roomKey(options.username);
   const encoder = new TextEncoder();
   let heartbeat: NodeJS.Timeout | null = null;
   let closed = false;
   let subscriber: Subscriber | null = null;
+  let leaveMeter: (() => void) | undefined;
 
   const stream = new ReadableStream({
     start(controller) {
@@ -559,6 +563,7 @@ export function subscribeLive(options: {
           clearInterval(heartbeat);
           heartbeat = null;
         }
+        leaveMeter?.();
         if (subscriber) leaveRoom(username, subscriber);
         try {
           controller.close();
@@ -615,12 +620,21 @@ export function subscribeLive(options: {
         else if (room.lastStatus) send(room.lastStatus);
       }
 
+      const joined = room;
+      leaveMeter = options.meter?.join({
+        isLive: () => Boolean(joined.lastStatus && 'status' in joined.lastStatus && joined.lastStatus.status === 'connected'),
+        send,
+        close,
+      });
+
       keepAwake();
       options.signal.addEventListener('abort', close);
+      if (options.signal.aborted) close(); // se fue mientras se miraba su tiempo
     },
     cancel() {
       closed = true;
       if (heartbeat) clearInterval(heartbeat);
+      leaveMeter?.();
       if (subscriber) leaveRoom(username, subscriber);
     },
   });

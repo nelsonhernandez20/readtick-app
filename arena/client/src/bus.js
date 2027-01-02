@@ -133,6 +133,17 @@ export function createBus() {
           fire('status', { status: data.status, message: data.message || data.status });
           return;
         }
+        if (data.type === 'quota') {
+          fire('quota', data);
+          if (!data.allowed) {
+            // Sin tiempo o sin sesión: no se reintenta, o el servidor lo negaría cada 3 s
+            live?.close();
+            live = null;
+            liveUser = '';
+            fire('status', { status: 'error', message: data.reason === 'login' ? 'Inicia sesión en ReadTik para conectar Arena.' : 'Se acabó tu hora gratis de hoy.' });
+          }
+          return;
+        }
         if (data.type === 'roomUser') {
           fire('viewers', data.viewerCount);
           return;

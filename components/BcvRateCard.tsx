@@ -1,5 +1,6 @@
 'use client';
 
+import { PRO_PRICE_USD } from '@/lib/plan';
 import React, { useState } from 'react';
 import { Calculator, Copy, Check, RotateCw, TrendingUp } from 'lucide-react';
 import { useBcvRate } from '@/lib/useBcvRate';
@@ -11,7 +12,7 @@ interface BcvRateCardProps {
 }
 
 export default function BcvRateCard({
-  montoUsd = 3,
+  montoUsd = PRO_PRICE_USD,
   className = '',
   compact = false,
 }: BcvRateCardProps) {

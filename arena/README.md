@@ -15,7 +15,7 @@ npm run dev     # panel en http://localhost:5173
 | Palabra secreta | Palabras por chat |
 | Coliseo | Último en pie |
 | Broken Fly | Tú contra el agujero |
-| Puerta IA | El personaje lee el chat y decide quién pasa |
+| La Puerta | El streamer contesta al chat y decide quién pasa; el personaje lo dice en voz alta |
 | Carrera de bloques | Cada espectador corre en 3D; libre o rojo contra azul |
 
 El narrador de Carrera de bloques usa la voz del navegador y, si no responde, sus grabaciones de

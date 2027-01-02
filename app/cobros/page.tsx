@@ -597,7 +597,7 @@ notify pgrst, 'reload schema';`}
 
                       {/* Badge de Plan */}
                       <span className="text-[11px] font-semibold text-slate-300 px-2 py-0.5 rounded-lg bg-[#111218] border border-[#292A36]">
-                        Plan Mensual PRO ($3 USD)
+                        Plan Mensual PRO
                       </span>
                     </div>
 

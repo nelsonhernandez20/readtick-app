@@ -1,5 +1,6 @@
 'use client';
 
+import { PRO_PRICE_USD } from '@/lib/plan';
 import React, { useState, useEffect } from 'react';
 import {
   CreditCard,
@@ -283,12 +284,12 @@ export default function PagosPage() {
             </span>
 
             <div className="flex items-baseline gap-1.5 my-2">
-              <span className="text-3xl sm:text-4xl font-black text-white">$3.00</span>
+              <span className="text-3xl sm:text-4xl font-black text-white">${PRO_PRICE_USD}</span>
               <span className="text-xs text-slate-400 font-medium">USD / mes (30 días)</span>
             </div>
 
             <p className="text-xs text-slate-300 mt-2 leading-relaxed">
-              Desbloquea <strong>efectos de voz exclusivos</strong> (Ardilla, Monstruo, Locutor de Carreras, Cámara Lenta), alertas ilimitadas sin cortes, efectos de sonido de regalos y soporte prioritario para tus directos.
+              Desbloquea <strong>Arena sin límite de tiempo</strong> (gratis es 1 hora al día), efectos de voz exclusivos (Ardilla, Monstruo, Locutor de Carreras, Cámara Lenta), efectos de sonido de regalos y soporte prioritario para tus directos.
             </p>
 
             <div className="mt-4 pt-3 border-t border-[#292A36] grid grid-cols-2 gap-2 text-[11px] text-slate-300">
@@ -298,7 +299,7 @@ export default function PagosPage() {
               </div>
               <div className="flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5 text-[#B9FF66] shrink-0" />
-                <span>Alertas Ilimitadas</span>
+                <span>Arena sin límite de tiempo</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5 text-[#B9FF66] shrink-0" />
@@ -374,12 +375,12 @@ export default function PagosPage() {
                   </p>
                 </div>
                 <div className="px-3 py-1 rounded-full bg-[#B9FF66]/10 border border-[#B9FF66]/20 text-[#B9FF66] text-xs font-bold">
-                  Monto: $3 USD a tasa BCV
+                  Monto: ${PRO_PRICE_USD} USD a tasa BCV
                 </div>
               </div>
 
               {/* Tasa Oficial BCV y Conversión Automática */}
-              <BcvRateCard montoUsd={3} />
+              <BcvRateCard montoUsd={PRO_PRICE_USD} />
 
               {/* Bank Data Copy Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -460,7 +461,7 @@ export default function PagosPage() {
                   </p>
                 </div>
                 <div className="px-3 py-1 rounded-full bg-[#B9FF66]/15 border border-[#B9FF66]/30 text-[#B9FF66] text-xs font-bold">
-                  Monto: $3.00 USD
+                  Monto: ${PRO_PRICE_USD} USD
                 </div>
               </div>
 
@@ -473,7 +474,7 @@ export default function PagosPage() {
                   <h4 className="text-base font-bold text-white">Pago Directo con PayPal</h4>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
                     Haz clic en el botón a continuación para abrir la pasarela de PayPal y realizar el pago seguro de{' '}
-                    <strong className="text-white">$3.00 USD</strong>.
+                    <strong className="text-white">${PRO_PRICE_USD} USD</strong>.
                   </p>
                 </div>
 

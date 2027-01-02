@@ -7,6 +7,16 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '1.0.9',
+    date: '2 ene 2027',
+    title: 'Un solo plan PRO, con Arena sin límite',
+    items: [
+      'Arena es gratis 1 hora al día con el directo conectado; con PRO, sin límite de tiempo. El simulador no gasta tiempo.',
+      'El plan PRO pasa a $9 al mes. Quien ya lo tiene lo conserva hasta que venza.',
+      'La lectura de comentarios sigue gratis y sin límite (web y Android).',
+    ],
+  },
+  {
     version: '1.0.8',
     date: '31 dic 2026',
     title: 'El lector se reconecta solo',

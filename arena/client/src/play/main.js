@@ -102,6 +102,7 @@ let current = null; // { id, instance }
 let loading = null;
 let disabled = new Set();
 let pendingLikes = 0;
+let locked = false; // se acabó la hora gratis: el juego se para y Studio muestra "Juego en pausa"
 let config = null;
 let giftImages = {}; // imágenes reales de los regalos por nivel (gift_small, ...)
 
@@ -262,6 +263,19 @@ fetch(arenaUrl('/api/arena/config'))
       : 'Falta el usuario: en el panel escribe tu @ y pulsa Conectar.';
   });
 
+socket.on('quota', ({ allowed, reason }) => {
+  if (isViewer) return;
+  locked = !allowed;
+  const box = document.getElementById('limit-msg');
+  box.hidden = allowed;
+  box.firstElementChild.textContent = reason === 'login'
+    ? 'Inicia sesión en ReadTik para conectar Arena.'
+    : 'Se acabó tu hora gratis de hoy. Vuelve mañana o pásate a PRO para jugar sin límite.';
+  const link = box.lastElementChild;
+  link.href = reason === 'login' ? '/login' : '/pagos';
+  link.textContent = reason === 'login' ? 'Iniciar sesión' : 'Ver PRO';
+});
+
 socket.on('gifts', (next) => {
   giftImages = next || {};
   drawGuide();
@@ -310,7 +324,7 @@ if (isViewer) {
 }
 
 socket.on('game', (event) => {
-  if (isViewer) return;
+  if (isViewer || locked) return;
   if (event.type === 'member') dispatch('join', event);
   else if (event.type === 'follow') dispatch('follow', event);
   else if (event.type === 'chat') dispatch('chat', event);
@@ -376,7 +390,7 @@ function loop(now) {
         hint.hidden = !unsupported && now - lastSyncWall < 4000;
         if (!hint.hidden) hint.textContent = unsupported ? 'Broken Fly: usa Captura de ventana' : 'Juego en pausa';
       }
-    } else {
+    } else if (!locked) {
       current.instance.update(dt, keys);
       if (config?.game === current.id && current.id !== 'broken-fly') {
         const every = watched ? current.instance.syncEvery || (current.instance.exportSync ? 70 : 120) : 1000;

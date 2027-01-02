@@ -1,5 +1,6 @@
 'use client';
 
+import { PRO_PRICE_USD } from '@/lib/plan';
 import React from 'react';
 import {
   MicOff,
@@ -87,7 +88,7 @@ export default function DailyLimitModal({
               </div>
 
               <div className="text-right">
-                <span className="text-2xl font-black text-white">$3.00</span>
+                <span className="text-2xl font-black text-white">${PRO_PRICE_USD}</span>
                 <span className="text-[10px] text-slate-400 block -mt-1">USD / mes (30 días)</span>
               </div>
             </div>
@@ -113,7 +114,7 @@ export default function DailyLimitModal({
               rel="noopener noreferrer"
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#B9FF66] hover:bg-[#a6f44d] text-[#191A23] font-black text-xs shadow-lg shadow-[#B9FF66]/20 transition active:scale-95"
             >
-              <span>Desbloquear Alertas Ilimitadas ($3.00)</span>
+              <span>Desbloquear Alertas Ilimitadas (${PRO_PRICE_USD})</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>

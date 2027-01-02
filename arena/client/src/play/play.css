@@ -51,3 +51,9 @@ canvas { display: block; }
 .label { display: inline-flex; align-items: center; gap: .4em; }
 #banner .i { vertical-align: -.16em; stroke-width: 2.4; filter: drop-shadow(0 2px 6px #000); }
 #goal .i { color: #ff8fb3; fill: #ff8fb3; }
+
+/* Hora gratis agotada */
+#limit-msg { position: absolute; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; background: rgba(17, 18, 24, .94); color: #F3F3F3; font: 600 18px/1.4 system-ui, sans-serif; text-align: center; }
+#limit-msg[hidden] { display: none; }
+#limit-msg p { max-width: 320px; margin: 0; }
+#limit-msg a { padding: 10px 20px; border-radius: 10px; background: #B9FF66; color: #191A23; text-decoration: none; }

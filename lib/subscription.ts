@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient, isSupabaseConfigured } from '@/utils/supabase/client';
 
 export const DAILY_VOICE_LIMIT = 0; // 0 = Ilimitado para todos los usuarios
@@ -168,7 +169,10 @@ export async function fetchCloudDailyVoiceUsage(userEmail?: string | null): Prom
 }
 
 // Consulta si el usuario tiene una suscripción PRO activa (confirmada) en Supabase
-export async function checkUserSubscription(userEmail?: string | null): Promise<SubscriptionInfo> {
+export async function checkUserSubscription(
+  userEmail?: string | null,
+  client?: SupabaseClient, // en el servidor; en el navegador se usa la sesión abierta
+): Promise<SubscriptionInfo> {
   const defaultFree: SubscriptionInfo = {
     isPro: false,
     plan: 'free',
@@ -183,7 +187,7 @@ export async function checkUserSubscription(userEmail?: string | null): Promise<
   }
 
   try {
-    const supabase = createClient();
+    const supabase = client ?? createClient();
     const cleanEmail = userEmail.trim().toLowerCase();
 
     // Consultamos si tiene algún reporte de pago confirmado

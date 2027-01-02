@@ -1,5 +1,6 @@
 'use client';
 
+import { PRO_PRICE_USD } from '@/lib/plan';
 import { useState, useEffect, useCallback } from 'react';
 
 export interface BcvRateState {
@@ -17,7 +18,7 @@ export interface BcvRateState {
 
 const FALLBACK_TASA = 52.85;
 
-export function useBcvRate(montoUsd: number = 3): BcvRateState {
+export function useBcvRate(montoUsd: number = PRO_PRICE_USD): BcvRateState {
   const [tasa, setTasa] = useState<number | null>(null);
   const [fecha, setFecha] = useState<string | null>(null);
   const [fuente, setFuente] = useState<string | null>(null);

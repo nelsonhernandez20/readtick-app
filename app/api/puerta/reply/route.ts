@@ -16,6 +16,10 @@ export async function OPTIONS() {
 }
 
 export async function POST(req: NextRequest) {
+  // Ahora contesta el streamer desde el panel. La IA queda apagada salvo que se pida con PUERTA_IA=1
+  if (process.env.PUERTA_IA !== '1') {
+    return Response.json({ ok: false, error: 'Las respuestas con IA están apagadas.' }, { status: 404, headers: cors });
+  }
   const body = await req.json().catch(() => ({}));
   const user = normalizePuertaUser(body.user);
   if (!user) return Response.json({ ok: false, error: 'Falta el usuario del live.' }, { status: 400, headers: cors });

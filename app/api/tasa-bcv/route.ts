@@ -1,3 +1,4 @@
+import { PRO_PRICE_USD } from '@/lib/plan';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -35,13 +36,13 @@ export async function GET() {
         const data = await res.json();
         const tasa = Number(data.promedio || data.venta || data.compra);
         if (tasa && !isNaN(tasa) && tasa > 0) {
-          const totalBs = Number((3 * tasa).toFixed(2));
+          const totalBs = Number((PRO_PRICE_USD * tasa).toFixed(2));
           return NextResponse.json({
             success: true,
             tasa,
             fecha: data.fechaActualizacion || new Date().toISOString(),
             fuente: 'Banco Central de Venezuela (vía DolarApi)',
-            montoUsd: 3,
+            montoUsd: PRO_PRICE_USD,
             totalBs,
           } satisfies { success: boolean } & BcvRateData);
         }
@@ -70,13 +71,13 @@ export async function GET() {
         const rawRate = data?.usd?.rate || data?.rate || data?.usd;
         const tasa = typeof rawRate === 'number' ? rawRate : parseFloat(String(rawRate).replace(',', '.'));
         if (tasa && !isNaN(tasa) && tasa > 0) {
-          const totalBs = Number((3 * tasa).toFixed(2));
+          const totalBs = Number((PRO_PRICE_USD * tasa).toFixed(2));
           return NextResponse.json({
             success: true,
             tasa,
             fecha: data?.usd?.date || data?.date || new Date().toISOString(),
             fuente: 'Banco Central de Venezuela (vía Chitty BCV)',
-            montoUsd: 3,
+            montoUsd: PRO_PRICE_USD,
             totalBs,
           });
         }
@@ -86,13 +87,13 @@ export async function GET() {
     }
 
     // 3. Fallback seguro si no hay internet o ambas APIs fallan
-    const totalBsFallback = Number((3 * FALLBACK_TASA).toFixed(2));
+    const totalBsFallback = Number((PRO_PRICE_USD * FALLBACK_TASA).toFixed(2));
     return NextResponse.json({
       success: true,
       tasa: FALLBACK_TASA,
       fecha: new Date().toISOString(),
       fuente: 'Tasa estimada BCV (Respaldo)',
-      montoUsd: 3,
+      montoUsd: PRO_PRICE_USD,
       totalBs: totalBsFallback,
       isFallback: true,
     });
@@ -102,7 +103,7 @@ export async function GET() {
         success: false,
         error: err.message || 'Error al obtener la tasa',
         tasa: FALLBACK_TASA,
-        totalBs: Number((3 * FALLBACK_TASA).toFixed(2)),
+        totalBs: Number((PRO_PRICE_USD * FALLBACK_TASA).toFixed(2)),
       },
       { status: 500 }
     );

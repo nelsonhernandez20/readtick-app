@@ -587,7 +587,7 @@ fun ProSheet(state: UiState, vm: AppViewModel) {
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { imageUri = it }
 
-    SheetScaffold("Activar ReadTik PRO  $3.00 USD", onClose = { vm.togglePro(false) }) {
+    SheetScaffold("Activar ReadTik PRO  $9.00 USD", onClose = { vm.togglePro(false) }) {
         Text("Paga vía Pago Móvil y reporta tu transferencia.", color = BrandMuted, fontSize = 12.sp)
         BankRow(context, "Banco", "0102 - Banco de Venezuela")
         BankRow(context, "Teléfono", "04162731818")
