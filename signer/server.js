@@ -221,6 +221,8 @@ app.get('/webcast/rooms/:roomId/connect', async (req, res) => {
         'User-Agent':
           req.headers['user-agent'] ||
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        // La librería manda la clave aquí: sin reenviarla, Euler aplica el cupo anónimo
+        ...(req.headers['x-api-key'] && { 'x-api-key': req.headers['x-api-key'] }),
       },
     });
 
